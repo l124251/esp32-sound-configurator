@@ -17,6 +17,7 @@ LANGUAGE_MENU = [
     ("cs", "Čeština"),
     ("en", "English"),
     ("de", "Deutsch"),
+    ("zh", "中文"),
 ]
 
 
@@ -244,3 +245,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
