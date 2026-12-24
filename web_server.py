@@ -45,18 +45,18 @@ PORT = 8743  # nahodne zvolene cislo portu, nepravdepodobne ze koliduje s necim 
 # pracovního projektu. Vozidlo (1_Vehicle.h) má vlastní speciální logiku
 # (viz _api_select_vehicle) kvůli výběru ze seznamu, proto tady není.
 SETTINGS_FILE_TABS: list[tuple[str, str, str]] = [
-    # (klíč, popisek karty, relativní cesta v src/)
-    ("remote", "Dálkové ovládání", "2_Remote.h"),
-    ("servos", "Servo výstupy", "7_Servos.h"),
-    ("shaker", "Otřesy motoru (shaker)", "5_Shaker.h"),
-    ("general", "Obecná nastavení", "0_generalSettings.h"),
-    ("esc", "ESC a baterie", "3_ESC.h"),
-    ("transmission", "Převodovka", "4_Transmission.h"),
-    ("lights", "Světla", "6_Lights.h"),
-    ("sound", "Zvuk (obecné)", "8_Sound.h"),
-    ("dashboard", "Palubní deska", "9_Dashboard.h"),
-    ("trailer", "Přívěs", "10_Trailer.h"),
+    ("remote", "遥控器设置", "2_Remote.h"),
+    ("servos", "舵机输出", "7_Servos.h"),
+    ("shaker", "震动马达", "5_Shaker.h"),
+    ("general", "通用设置", "0_generalSettings.h"),
+    ("esc", "ESC 与电池", "3_ESC.h"),
+    ("transmission", "变速箱", "4_Transmission.h"),
+    ("lights", "灯光", "6_Lights.h"),
+    ("sound", "声音（通用）", "8_Sound.h"),
+    ("dashboard", "仪表盘", "9_Dashboard.h"),
+    ("trailer", "挂车", "10_Trailer.h"),
 ]
+
 
 # --- globalni stav procesu (jednoduche, protoze jde o lokalni nastroj pro jednoho cloveka) ---
 _state_lock = threading.Lock()
@@ -93,7 +93,7 @@ def _working_paths():
 
 
 def _get_translator() -> Translator:
-    lang = settings.get_language() or "cs"
+    lang = settings.get_language() or "zh"
     return Translator(lang)
 
 
@@ -495,7 +495,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api_set_language(self, body):
         lang = body.get("lang")
-        if lang not in ("cs", "en", "de"):
+        if lang not in ("cs", "en", "de", "zh"):
             return self._send_json({"error": "unsupported language"}, 400)
         settings.set_language(lang)
         self._send_json({"ok": True})
@@ -630,9 +630,9 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def _api_get_tabs(self):
-        tabs = [{"key": "vehicle", "label": "Vozidlo"}]
+        tabs = [{"key": "vehicle", "label": "车辆"}]
         tabs += [{"key": key, "label": label} for key, label, _rel_path in SETTINGS_FILE_TABS]
-        tabs.append({"key": "web", "label": "Web"})
+        tabs.append({"key": "web", "label": "网页"})
         for tab in tabs:
             tab["tier"] = param_tiers.get_tab_tier(tab["key"])
             tab["note"] = param_tiers.get_note("tab", tab["key"])
@@ -662,7 +662,7 @@ class Handler(BaseHTTPRequestHandler):
                 _current_vehicle_file = vp.parse_vehicle_file(file_path)
             _current_vehicle_entry = None
 
-        lang = settings.get_language() or "cs"
+        lang = settings.get_language() or "zh"
         response = _serialize_params(_current_vehicle_file, lang)
         if key == "lights":
             general_settings_path = _working_paths()["general_settings"]
@@ -700,13 +700,13 @@ class Handler(BaseHTTPRequestHandler):
             _current_vehicle_file = vp.parse_vehicle_file(vehicle_file_path)
             _current_vehicle_entry = filename
 
-        lang = settings.get_language() or "cs"
+        lang = settings.get_language() or "zh"
         self._send_json(_serialize_params(_current_vehicle_file, lang))
 
     def _api_get_params(self):
         if _current_vehicle_file is None:
             return self._send_json({"error": "zadne vozidlo zatim neni vybrane"}, 400)
-        lang = settings.get_language() or "cs"
+        lang = settings.get_language() or "zh"
         self._send_json(_serialize_params(_current_vehicle_file, lang))
 
     def _api_set_param(self, body):
