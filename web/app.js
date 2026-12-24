@@ -19,6 +19,7 @@ const HEADER_TEXTS = {
   cs: { subtitle: "Nastavení zvukového modulu bez ručního úpravování kódu", credit: "Postaveno nad projektem" },
   en: { subtitle: "Configure your sound module without editing any code by hand", credit: "Built on top of the project" },
   de: { subtitle: "Konfiguriere dein Soundmodul, ohne Code von Hand zu bearbeiten", credit: "Aufgebaut auf dem Projekt" },
+  zh: { subtitle: "无需手动编辑代码即可配置您的声光模块", credit: "基于 TheDIYGuy999 项目构建" },
 };
 
 function applyHeaderLanguage(lang) {
