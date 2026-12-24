@@ -6,8 +6,8 @@ from typing import Optional
 
 from paths import SETTINGS_FILE, ensure_directories
 
-SUPPORTED_LANGUAGES = ("cs", "en", "de")
-DEFAULT_LANGUAGE = "en"
+SUPPORTED_LANGUAGES = ("cs", "en", "de", "zh")
+DEFAULT_LANGUAGE = "zh"
 
 
 def load_settings() -> dict:
