@@ -1,23 +1,23 @@
 <!DOCTYPE html>
-<html lang="cs">
+<html lang="zh">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ESP32 Sound Configurator</title>
+<title>ESP32 声音配置器</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
 <div id="language-overlay" class="overlay hidden">
   <div class="overlay-box">
-    <h2>Vyber jazyk / Choose language / Sprache wählen</h2>
+    <h2>选择语言 / Choose language / Sprache wählen</h2>
     <div class="language-buttons">
       <button data-lang="cs">Čeština</button>
       <button data-lang="en">English</button>
       <button data-lang="de">Deutsch</button>
       <button data-lang="zh">中文</button>
     </div>
-    <button id="language-overlay-close" class="secondary-button" style="margin-top:12px; width:100%;">Zavřít / Close / Schließen</button>
+    <button id="language-overlay-close" class="secondary-button" style="margin-top:12px; width:100%;">关闭 / Close / Schließen</button>
   </div>
 </div>
 
@@ -29,32 +29,32 @@
     <div class="app-header-title">
       <span class="app-header-icon">🔊</span>
       <div>
-        <h1>ESP32 Sound Configurator</h1>
-        <p id="app-subtitle">Nastavení zvukového modulu bez ručního úpravování kódu</p>
+        <h1>ESP32 声音配置器</h1>
+        <p id="app-subtitle">无需手动修改代码即可配置声光模块</p>
       </div>
     </div>
     <a class="app-header-credit-badge" href="https://github.com/TheDIYGuy999/Rc_Engine_Sound_ESP32" target="_blank" rel="noopener">
-      <span id="app-credit-label">Postaveno nad projektem</span>
+      <span id="app-credit-label">基于项目构建</span>
       <strong>TheDIYGuy999 / Rc_Engine_Sound_ESP32</strong>
       <span class="app-header-credit-arrow">→</span>
     </a>
   </header>
 
   <div class="toolbar">
-    <select id="vehicle-select"><option>Načítám vozidla...</option></select>
+    <select id="vehicle-select"><option>正在加载车辆...</option></select>
     <button id="monitor-button" class="pill-button accent">
-      <span class="icon">&#9679;</span> Co modul právě dělá
+      <span class="icon">&#9679;</span> 模块当前工作内容
     </button>
-    <button id="language-button" class="pill-button neutral" title="Změnit jazyk">🌐</button>
-    <button id="debug-toggle" class="pill-button neutral" title="Ladicí režim (nastavení barev)">🔧</button>
-    <button id="quit-button" class="pill-button neutral" title="Ukončit program">⏻ Ukončit</button>
+    <button id="language-button" class="pill-button neutral" title="切换语言">🌐</button>
+    <button id="debug-toggle" class="pill-button neutral" title="工具 / 调试">🔧</button>
+    <button id="quit-button" class="pill-button neutral" title="退出程序">⏻ 退出</button>
   </div>
 
   <div id="debug-bar" class="debug-bar hidden">
-    <span>Ladicí režim: klikni na barvu u položky nebo kategorie, kterou chceš změnit. Vše se hned ukládá na disk, nic se neztratí.</span>
+    <span>调试模式：点击项目或分类旁的颜色即可修改。所有更改会立即保存到磁盘。</span>
     <span id="save-flash" class="save-flash"></span>
-    <button id="debug-export" class="secondary-button">Exportovat soubor (záloha / poslat Claudovi)</button>
-    <button id="debug-reset" class="secondary-button">Vymazat vše</button>
+    <button id="debug-export" class="secondary-button">导出文件（备份）</button>
+    <button id="debug-reset" class="secondary-button">清除全部</button>
   </div>
 
   <div id="tabs" class="tabs"></div>
@@ -62,15 +62,15 @@
   <div id="tier-filter" class="tier-filter">
     <label class="tier-filter-item tier-green">
       <input type="radio" name="level-mode" id="filter-green" value="green">
-      Začátečník
+      初学者
     </label>
     <label class="tier-filter-item tier-yellow">
       <input type="radio" name="level-mode" id="filter-yellow" value="yellow">
-      Pokročilý
+      高级
     </label>
     <label class="tier-filter-item tier-red">
       <input type="radio" name="level-mode" id="filter-red" value="red">
-      Expert
+      专家
     </label>
   </div>
 
@@ -80,12 +80,12 @@
 
   <div class="bottom-bar">
     <span id="save-status" class="save-status"></span>
-    <button id="save-button" class="secondary-button">Uložit změny</button>
-    <button id="upload-button" class="primary-button">Nahrát do desky</button>
+    <button id="save-button" class="secondary-button">保存更改</button>
+    <button id="upload-button" class="primary-button">写入开发板</button>
   </div>
 
   <div id="upload-log" class="log-panel hidden">
-    <div class="log-header">Nahrávání firmwaru</div>
+    <div class="log-header">正在上传固件</div>
     <pre id="upload-log-content"></pre>
   </div>
 
@@ -96,10 +96,10 @@
 <div id="monitor-overlay" class="overlay hidden">
   <div class="overlay-box monitor-box">
     <div class="monitor-header">
-      <h2>Co modul právě dělá</h2>
-      <button id="monitor-close">Zavřít</button>
+      <h2>模块当前工作内容</h2>
+      <button id="monitor-close">关闭</button>
     </div>
-    <p class="monitor-hint">Živý výpis toho, co modul právě posílá po USB kabelu - chybové hlášky, stavové zprávy, cokoliv, co ti modul chce sdělit.</p>
+    <p class="monitor-hint">实时显示模块通过 USB 发送的内容：错误信息、状态消息等。</p>
     <pre id="monitor-log-content"></pre>
   </div>
 </div>
