@@ -156,7 +156,7 @@ function makeNoteInput(scope, key, currentNote) {
   const input = document.createElement("input");
   input.type = "text";
   input.className = "debug-note-input";
-  input.placeholder = "Poznámka pro Claude (proč/na co změnit)...";
+  input.placeholder = "备注说明 (为什么改 / 改成什么)...";
   input.value = currentNote || "";
   input.addEventListener("click", (e) => e.stopPropagation());
   input.addEventListener("change", async () => {
@@ -715,7 +715,7 @@ function renderParamRow(param) {
 
     const playButton = document.createElement("button");
     playButton.className = "play-button";
-    playButton.textContent = "▶ Přehrát";
+    playButton.textContent = "▶ 试听";
     playButton.addEventListener("click", () => {
       const player = document.getElementById("sound-player");
       player.src = `/api/sound/${select.value}`;
