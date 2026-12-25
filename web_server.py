@@ -46,7 +46,15 @@ PORT = 8743  # nahodne zvolene cislo portu, nepravdepodobne ze koliduje s necim 
 # (viz _api_select_vehicle) kvůli výběru ze seznamu, proto tady není.
 SETTINGS_FILE_TABS: list[tuple[str, str, str]] = [
     ("remote", "遥控器设置", "2_Remote.h"),
-    # ... 其他标签页
+    ("servos", "舵机输出", "7_Servos.h"),
+    ("shaker", "震动马达", "5_Shaker.h"),
+    ("general", "通用设置", "0_generalSettings.h"),
+    ("esc", "ESC 与电池", "3_ESC.h"),
+    ("transmission", "变速箱", "4_Transmission.h"),
+    ("lights", "灯光", "6_Lights.h"),
+    ("sound", "声音（通用）", "8_Sound.h"),
+    ("dashboard", "仪表盘", "9_Dashboard.h"),
+    ("trailer", "挂车", "10_Trailer.h"),
 ]
 VEHICLE_CATEGORY_ZH = {
     "US trucks": "美式卡车",
