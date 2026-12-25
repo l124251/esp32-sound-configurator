@@ -46,17 +46,71 @@ PORT = 8743  # nahodne zvolene cislo portu, nepravdepodobne ze koliduje s necim 
 # (viz _api_select_vehicle) kvůli výběru ze seznamu, proto tady není.
 SETTINGS_FILE_TABS: list[tuple[str, str, str]] = [
     ("remote", "遥控器设置", "2_Remote.h"),
-    ("servos", "舵机输出", "7_Servos.h"),
-    ("shaker", "震动马达", "5_Shaker.h"),
-    ("general", "通用设置", "0_generalSettings.h"),
-    ("esc", "ESC 与电池", "3_ESC.h"),
-    ("transmission", "变速箱", "4_Transmission.h"),
-    ("lights", "灯光", "6_Lights.h"),
-    ("sound", "声音（通用）", "8_Sound.h"),
-    ("dashboard", "仪表盘", "9_Dashboard.h"),
-    ("trailer", "挂车", "10_Trailer.h"),
+    # ... 其他标签页
 ]
+VEHICLE_CATEGORY_ZH = {
+    "US trucks": "美式卡车",
+    "EU trucks": "欧式卡车",
+    "Russian trucks": "俄式卡车",
+    "Russian tanks": "俄式坦克",
+    "Tractors": "拖拉机",
+    "Excavators": "挖掘机",
+    "Dumpers": "自卸车",
+    "US motorcycles": "美式摩托车",
+    "US cars": "美式汽车",
+    "EU cars": "欧式汽车",
+    "US SUV & Pickups": "美式SUV/皮卡",
+    "EU SUV": "欧式SUV",
+    "Asian SUV": "亚洲SUV",
+    "US locomotives": "美式机车",
+    "Planes": "飞机",
+    "Generic Diesels": "通用柴油机",
+}
 
+VEHICLE_DESC_REPLACE = {
+    "military truck": "军用卡车",
+    "firetruck": "消防车",
+    "excavator": "挖掘机",
+    "wheel loader": "轮式装载机",
+    "loader": "装载机",
+    "dumper": "自卸车",
+    "truck": "卡车",
+    "locomotive": "机车",
+    "Diesel": "柴油",
+    "diesel": "柴油",
+    "petrol": "汽油",
+    "military": "军用",
+    "turbocharged": "涡轮增压",
+    "automatic": "自动挡",
+    "manual": "手动挡",
+    "transmission": "变速箱",
+    "engine": "发动机",
+    "unknown model": "未知型号",
+    "Bad quality": "音质较差",
+    "bad quality": "音质较差",
+    "open pipes": "直排",
+    "Good bass speakers required": "需要低音好的喇叭",
+    "good bass speaker required": "需要低音好的喇叭",
+    "old version for comparison, don't use it": "旧版本，仅作对比，不建议使用",
+    "with torque converter": "带液力变矩器",
+}
+
+SOUND_DESC_REPLACE = {
+    "sound, playing": "声音（循环播放）",
+    "supercharger": "机械增压器",
+    "turbo": "涡轮",
+    "wastegate": "泄压阀",
+    "excavator": "挖掘机",
+    "truck": "卡车",
+    "locomotive": "机车",
+    "idle": "怠速",
+    "rev": "高转速",
+    "start": "启动",
+    "horn": "喇叭",
+    "siren": "警笛",
+    "brake": "刹车",
+    "air brake": "气刹",
+}
 
 # --- globalni stav procesu (jednoduche, protoze jde o lokalni nastroj pro jednoho cloveka) ---
 _state_lock = threading.Lock()
@@ -98,18 +152,18 @@ def _get_translator() -> Translator:
 
 
 _LIGHT_PIN_MAP = [
-    ("Přední světla (potkávací)", "HEADLIGHT_PIN", {"general": 22, "wemos": 3}),
-    ("Světla v kabině", "CABLIGHT_PIN", {"general": None, "wemos": 22}),
-    ("Zadní/brzdová světla (kombinované)", "TAILLIGHT_PIN", {"general": 15, "wemos": 15}),
-    ("Levý blinkr", "INDICATOR_LEFT_PIN", {"general": 2, "wemos": 2}),
-    ("Pravý blinkr", "INDICATOR_RIGHT_PIN", {"general": 4, "wemos": 4}),
-    ("Mlhová světla", "FOGLIGHT_PIN", {"general": 16, "wemos": 16}),
-    ("Couvací světlo", "REVERSING_LIGHT_PIN", {"general": 17, "wemos": 17}),
-    ("Střešní/dálková světla (jen se SEPARATE_FULL_BEAM)", "ROOFLIGHT_PIN", {"general": 5, "wemos": 5}),
-    ("Boční obrysová světla", "SIDELIGHT_PIN", {"general": 18, "wemos": 18}),
-    ("Modrý maják 1", "BEACON_LIGHT1_PIN", {"general": 21, "wemos": 21}),
-    ("Modrý maják 2", "BEACON_LIGHT2_PIN", {"general": 19, "wemos": 19}),
-    ("Horní brzdové světlo", "BRAKELIGHT_PIN", {"general": 32, "wemos": 32}),
+    ("前灯（近光）", "HEADLIGHT_PIN", {"general": 22, "wemos": 3}),
+    ("驾驶室灯", "CABLIGHT_PIN", {"general": None, "wemos": 22}),
+    ("尾灯/刹车灯（合并）", "TAILLIGHT_PIN", {"general": 15, "wemos": 15}),
+    ("左转向灯", "INDICATOR_LEFT_PIN", {"general": 2, "wemos": 2}),
+    ("右转向灯", "INDICATOR_RIGHT_PIN", {"general": 4, "wemos": 4}),
+    ("雾灯", "FOGLIGHT_PIN", {"general": 16, "wemos": 16}),
+    ("倒车灯", "REVERSING_LIGHT_PIN", {"general": 17, "wemos": 17}),
+    ("车顶灯/远光灯（仅 SEPARATE_FULL_BEAM）", "ROOFLIGHT_PIN", {"general": 5, "wemos": 5}),
+    ("侧标灯", "SIDELIGHT_PIN", {"general": 18, "wemos": 18}),
+    ("蓝色警示灯 1", "BEACON_LIGHT1_PIN", {"general": 21, "wemos": 21}),
+    ("蓝色警示灯 2", "BEACON_LIGHT2_PIN", {"general": 19, "wemos": 19}),
+    ("高位刹车灯", "BRAKELIGHT_PIN", {"general": 32, "wemos": 32}),
 ]
 
 
@@ -150,7 +204,7 @@ def _serialize_params(vf: vp.VehicleFile, lang: str) -> dict:
             member_tiers = [p["tier"] for p in current_category_params]
             category_tier = param_tiers.get_category_tier(current_category_raw, member_tiers)
             display_name = current_category_name or get_texts(lang).get(
-                "default_category_label", "Nastavení"
+                "default_category_label", "设置"
             )
             categories.append({
                 "name": display_name,
@@ -209,7 +263,7 @@ def _serialize_params(vf: vp.VehicleFile, lang: str) -> dict:
             current_category_params.append({
                 "index": idx,
                 "kind": "flag_choice",
-                "label": texts.get("param_type_choice", "Volba"),
+                "label": texts.get("param_type_choice", "请选择"),
                 "options": [
                     {"name": o.name, "description": get_option_label(o.name, lang, o.description), "active": o.active}
                     for o in param.options
@@ -220,12 +274,41 @@ def _serialize_params(vf: vp.VehicleFile, lang: str) -> dict:
             })
         elif param.kind == "sound_choice":
             texts = get_texts(lang)
+
+            def zh_sound_desc(desc: str) -> str:
+                if lang != "zh" or not desc:
+                    return desc
+                repl = {
+                    "sound, playing": "声音（循环播放）",
+                    "supercharger": "机械增压器",
+                    "turbo": "涡轮",
+                    "wastegate": "泄压阀",
+                    "excavator": "挖掘机",
+                    "truck": "卡车",
+                    "locomotive": "机车",
+                    "idle": "怠速",
+                    "rev": "高转速",
+                    "start": "启动",
+                    "horn": "喇叭",
+                    "siren": "警笛",
+                    "air brake": "气刹",
+                    "brake": "刹车",
+                }
+                out = desc
+                for en, cn in repl.items():
+                    out = out.replace(en, cn)
+                return out
+
             current_category_params.append({
                 "index": idx,
                 "kind": "sound_choice",
-                "label": texts.get("param_type_sound_choice", "Zvuk"),
+                "label": texts.get("param_type_sound_choice", "声音"),
                 "options": [
-                    {"filename": o.filename, "description": o.description, "active": o.active}
+                    {
+                        "filename": o.filename,
+                        "description": zh_sound_desc(o.description),
+                        "active": o.active,
+                    }
                     for o in param.options
                 ],
                 "tier": param_tiers.get_param_tier(param.category, "sound_choice"),
@@ -315,7 +398,7 @@ def _ensure_working_copy_prepared():
 
 def _run_job_upload(job_id: str) -> None:
     job = _jobs[job_id]
-    job["lines"].append("Spouštím nahrávání firmwaru...")
+    job["lines"].append("正在启动固件上传...")
     pio_runner.ensure_known_dependencies()
     try:
         result = pio_runner.run_pio_with_auto_dependency_fix(
@@ -325,22 +408,22 @@ def _run_job_upload(job_id: str) -> None:
             job["lines"].append(line)
         if result.returncode == 0:
             job["status"] = "done"
-            job["lines"].append("--- Nahrávání dokončeno úspěšně ---")
+            job["lines"].append("--- 固件上传成功 ---")
         else:
             job["status"] = "error"
-            job["lines"].append("--- Nahrávání selhalo ---")
+            job["lines"].append("--- 固件上传失败 ---")
             for line in (result.stderr or "").splitlines():
                 job["lines"].append(line)
     except Exception as e:
         job["status"] = "error"
-        job["lines"].append(f"Neočekávaná chyba: {e}")
+        job["lines"].append(f"意外错误: {e}")
 
 
 def _run_job_monitor(job_id: str) -> None:
     import subprocess
 
     job = _jobs[job_id]
-    job["lines"].append("Připojuji se k desce...")
+    job["lines"].append("正在连接开发板...")
     try:
         process = subprocess.Popen(
             ["pio", "device", "monitor"],
@@ -358,10 +441,10 @@ def _run_job_monitor(job_id: str) -> None:
         job["status"] = "done"
     except FileNotFoundError:
         job["status"] = "error"
-        job["lines"].append("Nepodařilo se spustit 'pio' - je PlatformIO nainstalované?")
+        job["lines"].append("无法启动 'pio' - 是否已安装 PlatformIO？")
     except Exception as e:
         job["status"] = "error"
-        job["lines"].append(f"Neočekávaná chyba: {e}")
+        job["lines"].append(f"意外错误: {e}")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -612,22 +695,35 @@ class Handler(BaseHTTPRequestHandler):
         ensure_directories()
         if not updater.has_local_copy():
             return self._send_json({"error": "no local copy yet"}, 400)
-        paths = _working_paths()
-        # Seznam vozidel muzeme cist rovnou z vendor_snapshot (neni potreba working_project)
+
+        lang = settings.get_language() or "zh"
         source_vehicle_h = VENDOR_SNAPSHOT_DIR / "src" / "1_Vehicle.h"
         entries = vp.parse_vehicle_list(source_vehicle_h)
-        self._send_json({
-            "vehicles": [
-                {
-                    "index": i,
-                    "filename": e.filename,
-                    "name": e.description or e.filename[:-2],
-                    "category": e.category,
-                    "active": e.active,
-                }
-                for i, e in enumerate(entries)
-            ]
-        })
+
+        def zh_text(text: str) -> str:
+            if lang != "zh" or not text:
+                return text
+            out = text
+            for en, cn in VEHICLE_DESC_REPLACE.items():
+                out = out.replace(en, cn)
+            return out
+
+        vehicles = []
+        for i, e in enumerate(entries):
+            name = e.description or e.filename[:-2]
+            category = e.category
+            if lang == "zh":
+                name = zh_text(name)
+                category = VEHICLE_CATEGORY_ZH.get(category, category)
+            vehicles.append({
+                "index": i,
+                "filename": e.filename,
+                "name": name,
+                "category": category,
+                "active": e.active,
+            })
+
+        self._send_json({"vehicles": vehicles})
 
     def _api_get_tabs(self):
         tabs = [{"key": "vehicle", "label": "车辆"}]
