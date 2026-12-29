@@ -59,8 +59,8 @@ if __name__ == "__main__":
         try:
             log_path = _write_crash_log(exc)
             _show_mac_error_dialog(
-                f"Nastala chyba při spouštění.\n\nPodrobnosti jsou uložené v souboru:\n{log_path}\n\n"
-                f"Pošli tenhle soubor Claudovi, ať to spraví."
+                f"启动时发生错误。\n\n详细信息已保存到文件：\n{log_path}\n\n"
+                f"请把该日志文件发给维护者以便修复问题。"
             )
         except Exception:
             pass

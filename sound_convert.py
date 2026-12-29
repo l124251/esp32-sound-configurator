@@ -38,12 +38,12 @@ def parse_sound_header(sound_h_path: Path) -> tuple[int, bytes]:
 
     rate_match = _sample_rate_re.search(text)
     if not rate_match:
-        raise ValueError(f"Nepodařilo se najít vzorkovací frekvenci v {sound_h_path.name}")
+        raise ValueError(f"无法在 {sound_h_path.name} 中找到采样率")
     sample_rate = int(rate_match.group(1))
 
     array_match = _samples_array_re.search(text)
     if not array_match:
-        raise ValueError(f"Nepodařilo se najít pole vzorků v {sound_h_path.name}")
+        raise ValueError(f"无法在 {sound_h_path.name} 中找到采样数组")
 
     raw_numbers = array_match.group(1)
     # Některé soubory obsahují C-stylové komentáře přímo uvnitř pole čísel

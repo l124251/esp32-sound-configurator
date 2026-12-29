@@ -36,10 +36,9 @@ except ImportError:
     _SSL_CONTEXT = None
 
 from paths import (
-    GITHUB_API_LATEST_COMMIT,
-    GITHUB_ZIP_URL,
     VENDOR_SNAPSHOT_DIR,
     VENDOR_VERSION_FILE,
+    repo_urls as _repo_urls,
 )
 
 REQUEST_TIMEOUT_SECONDS = 6
@@ -58,10 +57,12 @@ def check_internet_and_get_latest_commit() -> Optional[RemoteVersionInfo]:
     dostupné internetové připojení / GitHub nedostupný.
     Nikdy nevyhazuje výjimku ven - to je záměr, aby volající mohl
     jednoduše přejít na offline fallback.
+    Adresa zdroje (upstream nebo fork) se čte z nastavení pri kazdem volani.
     """
+    api_url, _zip = _repo_urls()
     try:
         request = Request(
-            GITHUB_API_LATEST_COMMIT,
+            api_url,
             headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},
         )
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS, context=_SSL_CONTEXT) as response:
@@ -101,11 +102,12 @@ def download_and_replace_snapshot(remote_info: RemoteVersionInfo, progress_callb
     if progress_callback:
         progress_callback()
 
+    _api, zip_url = _repo_urls()
     with tempfile.TemporaryDirectory() as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
         zip_path = tmp_dir / "repo.zip"
 
-        request = Request(GITHUB_ZIP_URL, headers={"User-Agent": USER_AGENT})
+        request = Request(zip_url, headers={"User-Agent": USER_AGENT})
         with urlopen(request, timeout=60, context=_SSL_CONTEXT) as response:
             zip_path.write_bytes(response.read())
 
@@ -118,7 +120,7 @@ def download_and_replace_snapshot(remote_info: RemoteVersionInfo, progress_callb
         extracted_roots = list(extract_dir.iterdir())
         if len(extracted_roots) != 1 or not extracted_roots[0].is_dir():
             raise RuntimeError(
-                "Neočekávaná struktura staženého ZIPu z GitHubu (očekáván jeden kořenový adresář)."
+                "从 GitHub 下载的 ZIP 结构异常（预期应包含一个根目录）。"
             )
         repo_root = extracted_roots[0]
 
