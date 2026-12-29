@@ -57,6 +57,16 @@ const UI_TEXTS = {
     dashboard_bgr_bgr: "BGR (默认)",
     dashboard_bgr_rgb: "RGB (红蓝互换时用)",
     dashboard_rotation_hint: "3=正常 1=上下颠倒",
+    curves_title: "齿比与补偿曲线 (curves.h / 9_Dashboard.h)",
+    curves_hint: "只有当前配置分支下真正参与编译的数组可以编辑; 灰色条目属于其他分支 (仅供参考)。齿比数组数值 = 实际速比 x10。",
+    curves_inactive: "非活动分支, 只读",
+    curves_gear_label: "速比 x10",
+    curves_pts_label: "折线点 (输入, 输出)",
+    curves_add_pt: "+ 加点",
+    curves_del_pt: "删",
+    curves_save_arr: "保存数组",
+    curves_saved: "已写入 curves.h",
+    curves_err: "保存失败: ",
     source_tab_header: "Zdrojový repozitář firmwaru",
     source_tab_hint: "Odkud stahujeme originální projekt (upstream nebo tvůj fork). Po změně použij tlačítko Zkontrolovat aktualizace nahoře - snapshot se stáhne znovu z nové adresy.",
     source_owner: "Vlastník (owner)",
@@ -118,6 +128,16 @@ const UI_TEXTS = {
     dashboard_bgr_bgr: "BGR (default)",
     dashboard_bgr_rgb: "RGB (use if red/blue swapped)",
     dashboard_rotation_hint: "3 = normal, 1 = upside down",
+    curves_title: "Gear ratios & compensation curves (curves.h / 9_Dashboard.h)",
+    curves_hint: "Only arrays compiled in the current configuration branch are editable; grey entries belong to other branches (reference only). Gear values = actual ratio x10.",
+    curves_inactive: "Inactive branch, read-only",
+    curves_gear_label: "Ratio x10",
+    curves_pts_label: "Breakpoints (in, out)",
+    curves_add_pt: "+ Add point",
+    curves_del_pt: "del",
+    curves_save_arr: "Save array",
+    curves_saved: "Written to curves.h",
+    curves_err: "Save failed: ",
   },
   zh: {
     quit_confirm: "确定要退出程序吗？后台服务器也会一并关闭。",
@@ -165,6 +185,16 @@ const UI_TEXTS = {
     dashboard_bgr_bgr: "BGR（默认）",
     dashboard_bgr_rgb: "RGB（红蓝互换时用）",
     dashboard_rotation_hint: "3 = 正常，1 = 上下颠倒",
+    curves_title: "齿比与补偿曲线（curves.h / 9_Dashboard.h）",
+    curves_hint: "只有当前配置分支下真正参与编译的数组可以编辑；灰色条目属于其他分支，仅供参考。齿比数组数值 = 实际速比 ×10。",
+    curves_inactive: "非活动分支（只读）",
+    curves_gear_label: "速比 ×10",
+    curves_pts_label: "折线点（输入, 输出）",
+    curves_add_pt: "+ 加点",
+    curves_del_pt: "删",
+    curves_save_arr: "保存数组",
+    curves_saved: "已写入 curves.h",
+    curves_err: "保存失败：",
   },
 };
 UI_TEXTS.de = UI_TEXTS.en;
@@ -390,6 +420,234 @@ function applyTabFilter(mode) {
   }
 }
 
+async function renderCurvesTab() {
+  const container = document.getElementById("categories");
+  container.innerHTML = "";
+  const data = await apiGet("/api/curves");
+  if (data.error) {
+    container.innerHTML = `<p>${data.error}</p>`;
+    return;
+  }
+
+  const intro = document.createElement("div");
+  intro.className = "category";
+  const introH = document.createElement("div");
+  introH.className = "category-header";
+  introH.style.background = "var(--tier-yellow-bg)";
+  introH.style.color = "var(--tier-yellow-text)";
+  introH.style.cursor = "default";
+  introH.innerHTML = `<span>${UI.curves_title}</span>`;
+  intro.appendChild(introH);
+  const introB = document.createElement("div");
+  introB.className = "category-body";
+  introB.style.padding = "10px 14px";
+  const hint = document.createElement("p");
+  hint.style.fontSize = "13px";
+  hint.style.color = "var(--text-muted)";
+  hint.textContent = UI.curves_hint;
+  introB.appendChild(hint);
+  intro.appendChild(introB);
+  container.appendChild(intro);
+
+  data.groups.forEach((grp) => {
+    const catDiv = document.createElement("div");
+    catDiv.className = "category";
+    catDiv.dataset.tier = grp.active ? "green" : "red";
+
+    const header = document.createElement("div");
+    header.className = "category-header";
+    header.style.background = grp.active ? "var(--tier-green-bg)" : "var(--tier-red-bg)";
+    header.style.color = grp.active ? "var(--tier-green-text)" : "var(--tier-red-text)";
+    header.style.cursor = "default";
+    const hLabel = document.createElement("span");
+    hLabel.textContent = grp.label + (grp.context ? `  [${grp.context}]` : "");
+    header.appendChild(hLabel);
+    if (!grp.active) {
+      const badge = document.createElement("span");
+      badge.style.marginLeft = "10px";
+      badge.style.fontSize = "12px";
+      badge.textContent = UI.curves_inactive;
+      header.appendChild(badge);
+    }
+    catDiv.appendChild(header);
+
+    const body = document.createElement("div");
+    body.className = "category-body";
+
+    if (grp.kind === "gear") {
+      body.appendChild(renderGearEditor(grp));
+    } else {
+      body.appendChild(renderCurveEditor(grp));
+    }
+    catDiv.appendChild(body);
+    container.appendChild(catDiv);
+  });
+}
+
+function renderGearEditor(grp) {
+  const wrap = document.createElement("div");
+  wrap.style.padding = "10px 14px";
+  wrap.style.display = "flex";
+  wrap.style.flexWrap = "wrap";
+  wrap.style.gap = "8px";
+  wrap.style.alignItems = "center";
+
+  const inputs = [];
+  grp.values.forEach((v, i) => {
+    const lab = document.createElement("span");
+    lab.style.fontSize = "12px";
+    lab.style.color = "var(--text-muted)";
+    lab.textContent = i === 0 ? (grp.name === "manualGearRatios" ? "1:" : "倒") : (i + (grp.name === "manualGearRatios" ? "" : ""));
+    const inp = document.createElement("input");
+    inp.type = "number";
+    inp.value = v;
+    inp.style.width = "72px";
+    inp.disabled = !grp.active;
+    inputs.push(inp);
+    wrap.appendChild(lab);
+    wrap.appendChild(inp);
+  });
+
+  if (grp.active) {
+    const btn = document.createElement("button");
+    btn.className = "primary-button";
+    btn.textContent = UI.curves_save_arr;
+    btn.addEventListener("click", async () => {
+      const vals = inputs.map((x) => x.value);
+      const res = await apiPost("/api/curve-param", { id: grp.id, values: vals });
+      if (res.error) alert(UI.curves_err + res.error);
+      else alert(UI.curves_saved);
+    });
+    wrap.appendChild(btn);
+  }
+  if (grp.comment) {
+    const cmt = document.createElement("div");
+    cmt.style.flexBasis = "100%";
+    cmt.style.fontSize = "12px";
+    cmt.style.color = "var(--text-muted)";
+    cmt.textContent = grp.comment;
+    wrap.appendChild(cmt);
+  }
+  return wrap;
+}
+
+function renderCurveEditor(grp) {
+  const wrap = document.createElement("div");
+  wrap.style.padding = "10px 14px";
+  wrap.style.display = "flex";
+  wrap.style.gap = "16px";
+  wrap.style.flexWrap = "wrap";
+
+  // 复制可变点数组
+  const pts = grp.pairs.map((p) => [p[0], p[1]]);
+
+  // --- SVG 折线图 ---
+  const W = 260, H = 150, M = 18;
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("width", W);
+  svg.setAttribute("height", H);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.style.background = "var(--bg-page)";
+  svg.style.borderRadius = "8px";
+  svg.style.flexShrink = "0";
+
+  const draw = () => {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const xMin = Math.min(...xs), xMax = Math.max(...xs);
+    const yMin = Math.min(...ys), yMax = Math.max(...ys);
+    const sx = (x) => M + ((x - xMin) / (xMax - xMin || 1)) * (W - 2 * M);
+    const sy = (y) => H - M - ((y - yMin) / (yMax - yMin || 1)) * (H - 2 * M);
+    const path = document.createElementNS(svgNS, "polyline");
+    path.setAttribute("points", pts.map((p) => `${sx(p[0])},${sy(p[1])}`).join(" "));
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#5B7FAE");
+    path.setAttribute("stroke-width", "2");
+    svg.appendChild(path);
+    pts.forEach((p, i) => {
+      const c = document.createElementNS(svgNS, "circle");
+      c.setAttribute("cx", sx(p[0]));
+      c.setAttribute("cy", sy(p[1]));
+      c.setAttribute("r", "3.5");
+      c.setAttribute("fill", i === 0 || i === pts.length - 1 ? "#B08968" : "#7A9E7E");
+      svg.appendChild(c);
+    });
+  };
+  draw();
+  wrap.appendChild(svg);
+
+  // --- 点表 ---
+  const col = document.createElement("div");
+  col.style.flex = "1";
+  col.style.minWidth = "220px";
+  const t = document.createElement("div");
+  t.style.fontSize = "12px";
+  t.style.color = "var(--text-muted)";
+  t.textContent = UI.curves_pts_label;
+  col.appendChild(t);
+
+  const list = document.createElement("div");
+  list.style.maxHeight = "180px";
+  list.style.overflowY = "auto";
+  col.appendChild(list);
+
+  const rebuildRows = () => {
+    list.innerHTML = "";
+    pts.forEach((p, i) => {
+      const row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.gap = "6px";
+      row.style.alignItems = "center";
+      row.style.margin = "3px 0";
+      const ix = document.createElement("input");
+      ix.type = "number"; ix.value = p[0]; ix.style.width = "80px"; ix.disabled = !grp.active;
+      ix.addEventListener("change", () => { p[0] = parseFloat(ix.value) || 0; draw(); });
+      const oy = document.createElement("input");
+      oy.type = "number"; oy.value = p[1]; oy.style.width = "80px"; oy.disabled = !grp.active;
+      oy.addEventListener("change", () => { p[1] = parseFloat(oy.value) || 0; draw(); });
+      row.appendChild(ix);
+      row.appendChild(oy);
+      if (grp.active && i > 0 && i < pts.length - 1) {
+        const del = document.createElement("button");
+        del.className = "secondary-button";
+        del.textContent = UI.curves_del_pt;
+        del.addEventListener("click", () => { pts.splice(i, 1); rebuildRows(); draw(); });
+        row.appendChild(del);
+      }
+      list.appendChild(row);
+    });
+  };
+  rebuildRows();
+
+  if (grp.active) {
+    const add = document.createElement("button");
+    add.className = "secondary-button";
+    add.textContent = UI.curves_add_pt;
+    add.style.marginTop = "4px";
+    add.addEventListener("click", () => {
+      const last = pts[pts.length - 1], prev = pts[pts.length - 2] || last;
+      pts.splice(pts.length - 1, 0, [(last[0] + prev[0]) / 2, (last[1] + prev[1]) / 2]);
+      rebuildRows(); draw();
+    });
+    col.appendChild(add);
+
+    const save = document.createElement("button");
+    save.className = "primary-button";
+    save.textContent = UI.curves_save_arr;
+    save.style.marginTop = "4px";
+    save.style.marginLeft = "8px";
+    save.addEventListener("click", async () => {
+      const res = await apiPost("/api/curve-param", { id: grp.id, values: pts });
+      if (res.error) alert(UI.curves_err + res.error);
+      else alert(UI.curves_saved);
+    });
+    col.appendChild(save);
+  }
+  wrap.appendChild(col);
+  return wrap;
+}
+
 async function renderSourceTab() {
   const container = document.getElementById("categories");
   container.innerHTML = "";
@@ -536,6 +794,11 @@ async function switchTab(key) {
 
   if (key === "vehicle") {
     await selectVehicle(vehicleSelect.value);
+  } else if (key === "curves") {
+    renderChannelMap([]);
+    renderChannelCalibration([]);
+    renderDashBoardSettings(null);
+    await renderCurvesTab();
   } else if (key === "source") {
     renderChannelMap([]);
     renderChannelCalibration([]);

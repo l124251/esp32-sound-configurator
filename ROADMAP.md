@@ -307,3 +307,20 @@ Shaker/侧灯/蓝闪灯不再互斥。配置器对应支持:
       target=dash 烧录前自动写入 (含 esp32dev_rgb 环境选择)。
 - [ ] ESC 线性曲线编辑卡 (curves.h 数组) 与齿比卡未做。
 - [ ] 通道校准卡未做"拨杆时长 x DR 模式"语义说明内嵌 (adjustmentsRemote.xlsx 内容)。
+
+
+### 二期: 齿比与曲线卡 (完成)
+
+- [x] 新模块 curves_parser.py: 分支感知解析 src/src/curves.h (跟踪
+      #if/#elif/#else 嵌套, 用当前工程开关求值哪个数组真正参与编译) +
+      9_Dashboard.h 的 manualGearRatios. 开关来源: 当前车辆的
+      NumberOfAutomaticGears、4_Transmission.h/3_ESC.h/2_Remote.h 的
+      #define (OVERDRIVE/VIRTUAL_3_SPEED/HIGH_SLIPPINGPOINT/QUICRUN_*/
+      EXPONENTIAL_* 等).
+- [x] 新卡片「齿比与曲线」: 齿比数组=一行数字输入; 曲线数组=SVG 折线图 +
+      可编辑点表 (改值/删点/中点插点), 保存写回原文件且保留行尾注释与
+      换行风格 (字节级往返验证通过).
+- [x] 非活动分支数组灰色只读并在保存时拒绝 (防改到不生效的那份); 非法值
+      (数量不符/非整数/非数字) 全部 400 拒绝.
+- [x] 修复: edit_array 早期版本用默认文本模式写文件, Windows 下会把 LF
+      转成 CRLF; 现按原文件换行风格原样写回.

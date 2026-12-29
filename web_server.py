@@ -30,6 +30,7 @@ import settings
 import sound_convert
 import updater
 import vehicle_parser as vp
+import curves_parser as cvp
 from i18n import Translator, get_texts
 from paths import VENDOR_SNAPSHOT_DIR, WORKING_PROJECT_DIR, ensure_directories
 from param_translations import translate_category, translate_param_explanation
@@ -608,6 +609,59 @@ def _run_job_monitor(job_id: str) -> None:
         job["lines"].append(f"意外错误: {e}")
 
 
+def _serialize_curves_card() -> dict:
+    """齿比与曲线卡片: curves.h 数组 (分支感知) + 9_Dashboard.h manualGearRatios."""
+    flags = cvp.collect_flags(WORKING_PROJECT_DIR)
+    curves_path = WORKING_PROJECT_DIR / "src" / "src" / "curves.h"
+    if not curves_path.exists():
+        return {"error": "curves.h 未找到 (工作副本未就绪?)"}
+    arrays = cvp.parse_curves_file(curves_path, flags)
+    mg = cvp.parse_dashboard_gears(WORKING_PROJECT_DIR / "src" / "9_Dashboard.h")
+    if mg:
+        arrays.append(mg)
+    lang = settings.get_language() or "zh"
+    groups = []
+    for a in arrays:
+        label = get_param_label(a["name"], lang, a["name"])
+        if a["kind"] == "gear":
+            groups.append({
+                "id": f"{a['file']}:{a['lineIndex']}:{a['name']}",
+                "kind": "gear",
+                "name": a["name"],
+                "label": label,
+                "values": a["values"],
+                "comment": a.get("comment", ""),
+                "context": a.get("context", ""),
+                "active": a["active"],
+            })
+        else:
+            groups.append({
+                "id": f"{a['file']}:{a['lineIndex']}:{a['name']}",
+                "kind": "curve",
+                "name": a["name"],
+                "label": label,
+                "pairs": a["pairs"],
+                "context": a.get("context", ""),
+                "active": a["active"],
+            })
+    return {"groups": groups, "flags": {k: v for k, v in flags.items() if k != "NumberOfAutomaticGears"},
+            "numGears": flags.get("NumberOfAutomaticGears")}
+
+
+def _find_curve_group(spec_id: str):
+    """按卡片 id (file:lineIndex:name) 在当前文件状态中重新定位数组."""
+    flags = cvp.collect_flags(WORKING_PROJECT_DIR)
+    curves_path = WORKING_PROJECT_DIR / "src" / "src" / "curves.h"
+    arrays = cvp.parse_curves_file(curves_path, flags) if curves_path.exists() else []
+    mg = cvp.parse_dashboard_gears(WORKING_PROJECT_DIR / "src" / "9_Dashboard.h")
+    if mg:
+        arrays.append(mg)
+    for a in arrays:
+        if f"{a['file']}:{a['lineIndex']}:{a['name']}" == spec_id:
+            return a
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # ztlumeni defaultniho logovani do konzole
@@ -671,6 +725,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._api_get_web_interface_choice()
         if path == "/api/source-repo":
             return self._api_get_source_repo()
+        if path == "/api/curves":
+            _ensure_working_copy_prepared()
+            return self._send_json(_serialize_curves_card())
         if path.startswith("/api/sound/"):
             return self._api_sound(path[len("/api/sound/"):])
         if path.startswith("/api/job/"):
@@ -724,6 +781,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/source-repo": self._api_set_source_repo,
             "/api/dash-param": self._api_set_dash_param,
             "/api/dash-env": self._api_set_dash_env,
+            "/api/curve-param": self._api_set_curve_param,
             "/api/shutdown": self._api_shutdown,
             "/api/debug/clear": self._api_debug_clear,
             "/api/upload": self._api_start_upload,
@@ -893,6 +951,25 @@ class Handler(BaseHTTPRequestHandler):
 
         self._send_json({"vehicles": vehicles})
 
+    def _api_set_curve_param(self, body):
+        spec_id = body.get("id")
+        if not spec_id:
+            return self._send_json({"error": "missing id"}, 400)
+        _ensure_working_copy_prepared()
+        spec = _find_curve_group(spec_id)
+        if spec is None:
+            return self._send_json({"error": "数组已被上游代码变动或不存在, 请刷新页面"}, 404)
+        if not spec["active"]:
+            return self._send_json({"error": "该数组在当前配置分支下不参与编译, 不可编辑"}, 400)
+        values = body.get("values")
+        if not isinstance(values, list) or not values:
+            return self._send_json({"error": "missing values"}, 400)
+        with _state_lock:
+            ok = cvp.edit_array(WORKING_PROJECT_DIR, spec, values)
+        if not ok:
+            return self._send_json({"error": "取值不合法或格式已变化"}, 400)
+        self._send_json({"ok": True, "saved": True})
+
     def _api_set_dash_param(self, body):
         name = body.get("name")
         value = str(body.get("value", "")).strip()
@@ -914,6 +991,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api_get_tabs(self):
         tabs = [{"key": "vehicle", "label": "车辆"}]
+        # fork 新增: 齿比/曲线编辑卡 (curves.h + 9_Dashboard.h)
+        tabs.append({"key": "curves", "label": "齿比与曲线"})
         tabs += [{"key": key, "label": label} for key, label, _rel_path in SETTINGS_FILE_TABS]
         tabs.append({"key": "source", "label": "源码仓库"})
         tabs.append({"key": "web", "label": "网页"})
@@ -930,6 +1009,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"error": f"未知的配置卡片: '{key}'"}, 400)
 
         _ensure_working_copy_prepared()
+        if key == "curves":
+            # fork: 齿比/曲线卡走独立解析 (curves.h 分支感知)
+            self._send_json(_serialize_curves_card())
+            return
         _, _label, rel_path = match
         file_path = WORKING_PROJECT_DIR / "src" / rel_path
         if not file_path.exists():
