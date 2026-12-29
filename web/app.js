@@ -22,8 +22,157 @@ const HEADER_TEXTS = {
   zh: { subtitle: "无需手动编辑代码即可配置您的声光模块", credit: "基于 TheDIYGuy999 项目构建" },
 };
 
+
+// UI 文案多语言表：cs=原文(捷克语), en=英文, zh=中文; de 复用 en
+const UI_TEXTS = {
+  cs: {
+    quit_confirm: "Opravdu ukončit program? Zavře se i server na pozadí.",
+    quit_done: "Program byl ukončen. Tohle okno prohlížeče už můžeš zavřít.",
+    debug_reset_confirm: "Opravdu vymazat všechny ruční úpravy barev z ladicího režimu?",
+    saved_flash: "\u2713 Uloženo",
+    tab_tier_prefix: "Nastavit barvu karty na",
+    cat_tier_prefix: "Nastavit barvu celé složky na",
+    web_tab_header: "Webové rozhraní modulu",
+    web_tab_hint: "Modul má svoje vlastní webové rozhraní (na adrese 192.168.4.1), přes které lze některé věci nastavovat i za běhu, bez nutnosti nahrávat firmware znovu. Vyber, které chceš používat:",
+    web_opt_original: "Původní web (od autora projektu) - anglicky, jednoduchý vzhled",
+    web_opt_new: "Nový vylepšený web (připravujeme - zatím není hotový)",
+    banner_no_internet: "Není dostupný internet a zatím nemám žádnou lokální kopii originálu. Připoj se k internetu a načti stránku znovu.",
+    banner_first_download: "Stahuji originální projekt poprvé...",
+    banner_update_available: "Je dostupná novější verze originálu. ",
+    btn_update: "Aktualizovat",
+    banner_downloading_update: "Stahuji aktualizaci...",
+    unused_suffix: "(nevyužito)",
+    channel_map_title: "Zapojení kanálů (vždy vidět, nezávisle na úrovni)",
+    channel_map_hint: "U PWM je číslo kanálu fyzický pin CHx na desce, kam přivedeš daný výstup z přijímače. U SBUS/IBUS/SUMD/PPM (jeden datový vodič) je to pořadové číslo kanálu nastavené ve vysílačce.",
+    light_map_title: "Zapojení světel (vždy vidět, nezávisle na úrovni)",
+    light_map_hint: "Kam na desce (GPIO pin) připojit každé světlo. Přesné hodnoty se liší podle zvoleného typu desky v kartě Obecná nastavení.",
+    autozero_bulk_label: "Automatické vynulování - hromadná akce",
+    autozero_bulk_btn: "Vypnout pro všechny kanály",
+    unsaved: "Neuložené změny",
+    saved: "Uloženo",
+    dashboard_title: "无线仪表盘副板设置",
+    dashboard_hint: "直接写入副板固件 dashboard_board.ino 并立即保存。修改后需重新烧录副板才生效。色彩顺序(红蓝互换时切换)在下方单独选择。",
+    dashboard_missing: "当前源码仓库不包含 dashboard_board 副板工程 - 请在「源码仓库」卡片切换到 fork 的 feature/wireless-dashboard 分支并检查更新。",
+    dashboard_bgr: "副板色彩顺序",
+    dashboard_bgr_bgr: "BGR (默认)",
+    dashboard_bgr_rgb: "RGB (红蓝互换时用)",
+    dashboard_rotation_hint: "3=正常 1=上下颠倒",
+    source_tab_header: "Zdrojový repozitář firmwaru",
+    source_tab_hint: "Odkud stahujeme originální projekt (upstream nebo tvůj fork). Po změně použij tlačítko Zkontrolovat aktualizace nahoře - snapshot se stáhne znovu z nové adresy.",
+    source_owner: "Vlastník (owner)",
+    source_repo: "Repozitář",
+    source_branch: "Větev",
+    source_save: "Uložit zdroj",
+    source_local: "Místní snapshot",
+    source_saved: "Zdroj uložen. Nyní zkontroluj aktualizace.",
+    cal_title: "通道校准表（方向 / 自动回零，随所选遥控器配置联动）",
+    cal_hint: "“反向”=该通道信号方向取反；“自动回零”=开机自动记录中位（仅弹簧回中摇杆可开，开关/电位器必须关闭）。修改即时写入当前遥控器配置的数组定义。",
+    cal_col_channel: "通道",
+    cal_col_function: "功能",
+    cal_col_reversed: "反向",
+    cal_col_autozero: "自动回零",
+  },
+  en: {
+    quit_confirm: "Really quit the program? The background server will also close.",
+    quit_done: "Program has been closed. You can now close this browser window.",
+    debug_reset_confirm: "Really clear all manual color edits made in tuning mode?",
+    saved_flash: "\u2713 Saved",
+    tab_tier_prefix: "Set tab color to",
+    cat_tier_prefix: "Set whole group color to",
+    web_tab_header: "Module web interface",
+    web_tab_hint: "The module has its own web interface (at 192.168.4.1) where some settings can be changed live, without reflashing the firmware. Choose which one you want to use:",
+    web_opt_original: "Original web (by the project author) - English, simple look",
+    web_opt_new: "New improved web (work in progress - not finished yet)",
+    banner_no_internet: "No internet connection and no local copy of the original project yet. Connect to the internet and reload the page.",
+    banner_first_download: "Downloading the original project for the first time...",
+    banner_update_available: "A newer version of the original is available. ",
+    btn_update: "Update now",
+    banner_downloading_update: "Downloading update...",
+    unused_suffix: "(unused)",
+    channel_map_title: "Channel wiring (always visible, independent of level)",
+    channel_map_hint: "In PWM mode the channel number is the physical CHx pin on the board where you plug in the receiver output. In SBUS/IBUS/SUMD/PPM mode (single data wire) it is the channel order configured in your transmitter.",
+    light_map_title: "Light wiring (always visible, independent of level)",
+    light_map_hint: "Which GPIO pin on the board to connect each light to. Exact values depend on the board type selected in the General settings tab.",
+    autozero_bulk_label: "Auto zero - bulk action",
+    autozero_bulk_btn: "Disable for all channels",
+    unsaved: "Unsaved changes",
+    saved: "Saved",
+    source_tab_header: "Firmware source repository",
+    source_tab_hint: "Where the project is downloaded from (upstream or your fork). After changing it, use the update check at the top - the snapshot will be re-downloaded from the new address.",
+    source_owner: "Owner",
+    source_repo: "Repository",
+    source_branch: "Branch",
+    source_save: "Save source",
+    source_local: "Local snapshot",
+    source_saved: "Source saved. Now run the update check.",
+    cal_title: "Channel calibration (reversed / auto-zero, follows the selected remote profile)",
+    cal_hint: "\"Reversed\" flips the channel direction; \"Auto zero\" records the neutral position at startup (only for spring-centered sticks - never for switches or pots). Edits are written into the arrays of the active remote profile.",
+    cal_col_channel: "Channel",
+    cal_col_function: "Function",
+    cal_col_reversed: "Reversed",
+    cal_col_autozero: "Auto zero",
+    dashboard_title: "Wireless dashboard sub-board settings",
+    dashboard_hint: "Written and saved directly into dashboard_board.ino. Reflash the sub-board to apply. Color order (switch if red/blue are swapped) is selected below.",
+    dashboard_missing: "The current source repository does not contain the dashboard_board project - switch to the fork branch feature/wireless-dashboard in the Source repository tab and check for updates.",
+    dashboard_bgr: "Sub-board color order",
+    dashboard_bgr_bgr: "BGR (default)",
+    dashboard_bgr_rgb: "RGB (use if red/blue swapped)",
+    dashboard_rotation_hint: "3 = normal, 1 = upside down",
+  },
+  zh: {
+    quit_confirm: "确定要退出程序吗？后台服务器也会一并关闭。",
+    quit_done: "程序已退出，现在可以关闭这个浏览器窗口了。",
+    debug_reset_confirm: "确定要清除调试模式中所有手动修改的颜色吗？",
+    saved_flash: "\u2713 已保存",
+    tab_tier_prefix: "将卡片颜色设为",
+    cat_tier_prefix: "将本组颜色设为",
+    web_tab_header: "模块网页界面",
+    web_tab_hint: "模块自带网页界面（地址 192.168.4.1），部分设置可在运行中实时调整，无需重新烧录固件。请选择要使用的界面：",
+    web_opt_original: "原版网页（项目作者提供）- 英文，界面简洁",
+    web_opt_new: "全新改进版网页（准备中 - 尚未完成）",
+    banner_no_internet: "无法连接网络，且本地还没有原版项目的缓存副本。请联网后重新加载页面。",
+    banner_first_download: "首次下载原版项目中……",
+    banner_update_available: "发现更新的原版项目版本。",
+    btn_update: "立即更新",
+    banner_downloading_update: "正在下载更新……",
+    unused_suffix: "（未使用）",
+    channel_map_title: "通道接线（始终显示，不受级别筛选影响）",
+    channel_map_hint: "PWM 模式下，通道号对应开发板上的 CHx 物理引脚，接收机对应通道直接插上即可；SBUS/IBUS/SUMD/PPM 模式（单根数据线）下，通道号是遥控器中设置的通道顺序编号。",
+    light_map_title: "灯光接线（始终显示，不受级别筛选影响）",
+    light_map_hint: "每路灯光应接到开发板的哪个 GPIO 引脚。具体数值取决于「通用设置」卡片中所选的板型。",
+    autozero_bulk_label: "自动中位校准 - 批量操作",
+    autozero_bulk_btn: "全部通道关闭",
+    unsaved: "有未保存的修改",
+    saved: "已保存",
+    source_tab_header: "固件源码仓库",
+    source_tab_hint: "从这里下载固件源码（原作者仓库或你的 fork）。修改后请点击页面顶部的“检查更新”，程序会从新地址重新下载快照。",
+    source_owner: "所有者 (owner)",
+    source_repo: "仓库名",
+    source_branch: "分支",
+    source_save: "保存仓库设置",
+    source_local: "本地快照",
+    source_saved: "仓库设置已保存，请接着检查更新。",
+    cal_title: "通道校准表（方向 / 自动回零，随所选遥控器配置联动）",
+    cal_hint: "「反向」=该通道信号方向取反；「自动回零」=开机自动记录中位（仅弹簧回中摇杆可开，自锁开关/电位器必须关闭）。修改即时写入当前遥控器配置的数组定义。",
+    cal_col_channel: "通道",
+    cal_col_function: "功能",
+    cal_col_reversed: "反向",
+    cal_col_autozero: "自动回零",
+    dashboard_title: "无线仪表盘副板设置",
+    dashboard_hint: "直接写入副板固件 dashboard_board.ino 并即时保存，修改后需重新烧录副板才生效。色彩顺序（红蓝互换时切换）在下方单独选择。",
+    dashboard_missing: "当前源码仓库不包含 dashboard_board 副板工程 - 请在「源码仓库」卡片切换到 fork 的 feature/wireless-dashboard 分支并检查更新。",
+    dashboard_bgr: "副板色彩顺序",
+    dashboard_bgr_bgr: "BGR（默认）",
+    dashboard_bgr_rgb: "RGB（红蓝互换时用）",
+    dashboard_rotation_hint: "3 = 正常，1 = 上下颠倒",
+  },
+};
+UI_TEXTS.de = UI_TEXTS.en;
+let UI = UI_TEXTS.cs;
+
 function applyHeaderLanguage(lang) {
   const texts = HEADER_TEXTS[lang] || HEADER_TEXTS.cs;
+  UI = UI_TEXTS[lang] || UI_TEXTS.cs;
   const subtitleEl = document.getElementById("app-subtitle");
   const creditEl = document.getElementById("app-credit-label");
   if (subtitleEl) subtitleEl.textContent = texts.subtitle;
@@ -95,10 +244,10 @@ function startHeartbeat() {
 
 function setupQuitButton() {
   document.getElementById("quit-button").addEventListener("click", async () => {
-    if (!confirm("Opravdu ukončit program? Zavře se i server na pozadí.")) return;
+    if (!confirm(UI.quit_confirm)) return;
     await apiPost("/api/shutdown");
     document.body.innerHTML =
-      '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;font-size:16px;color:#7A776E;">Program byl ukončen. Tohle okno prohlížeče už můžeš zavřít.</div>';
+      '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;font-size:16px;color:#7A776E;">' + UI.quit_done + '</div>';
   });
 }
 
@@ -117,7 +266,7 @@ function setupDebugMode() {
   });
 
   document.getElementById("debug-reset").addEventListener("click", async () => {
-    if (!confirm("Opravdu vymazat všechny ruční úpravy barev z ladicího režimu?")) return;
+    if (!confirm(UI.debug_reset_confirm)) return;
     await apiPost("/api/debug/clear");
     await refreshCurrentView();
   });
@@ -127,7 +276,7 @@ let saveFlashTimer = null;
 function flashSaved() {
   const el = document.getElementById("save-flash");
   if (!el) return;
-  el.textContent = "✓ Uloženo";
+  el.textContent = UI.saved_flash;
   el.classList.add("visible");
   clearTimeout(saveFlashTimer);
   saveFlashTimer = setTimeout(() => el.classList.remove("visible"), 1200);
@@ -195,7 +344,7 @@ function renderTabButtons() {
       const dot = document.createElement("button");
       dot.type = "button";
       dot.className = `tier-dot dot-${tier}${tab.tier === tier ? " selected" : ""}`;
-      dot.title = `Nastavit barvu karty na ${tier}`;
+      dot.title = `${UI.tab_tier_prefix} ${tier}`;
       dot.addEventListener("click", async (e) => {
         e.stopPropagation();
         await apiPost("/api/debug/set-tab-tier", { key: tab.key, tier });
@@ -241,6 +390,84 @@ function applyTabFilter(mode) {
   }
 }
 
+async function renderSourceTab() {
+  const container = document.getElementById("categories");
+  container.innerHTML = "";
+
+  const src = await apiGet("/api/source-repo");
+
+  const box = document.createElement("div");
+  box.className = "category";
+
+  const header = document.createElement("div");
+  header.className = "category-header";
+  header.style.background = "var(--tier-green-bg)";
+  header.style.color = "var(--tier-green-text)";
+  header.style.cursor = "default";
+  header.innerHTML = `<span>${UI.source_tab_header}</span>`;
+  box.appendChild(header);
+
+  const body = document.createElement("div");
+  body.className = "category-body";
+  body.style.padding = "12px 14px";
+
+  const hint = document.createElement("p");
+  hint.style.fontSize = "13px";
+  hint.style.color = "var(--text-muted)";
+  hint.textContent = UI.source_tab_hint;
+  body.appendChild(hint);
+
+  const mkRow = (labelText, value) => {
+    const row = document.createElement("div");
+    row.className = "param-row";
+    const lab = document.createElement("span");
+    lab.className = "param-label";
+    lab.textContent = labelText;
+    row.appendChild(lab);
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = value || "";
+    input.style.width = "220px";
+    row.appendChild(input);
+    body.appendChild(row);
+    return input;
+  };
+
+  const ownerInput = mkRow(UI.source_owner, src.owner);
+  const repoInput = mkRow(UI.source_repo, src.repo);
+  const branchInput = mkRow(UI.source_branch, src.branch);
+
+  const localRow = document.createElement("p");
+  localRow.style.fontSize = "12px";
+  localRow.style.color = "var(--text-muted)";
+  localRow.textContent =
+    src.hasLocalCopy
+      ? `${UI.source_local}: ${src.localSha ? src.localSha.slice(0, 7) : "?"} (${src.localDate || "?"})`
+      : `${UI.source_local}: —`;
+  body.appendChild(localRow);
+
+  const saveBtn = document.createElement("button");
+  saveBtn.className = "primary-button";
+  saveBtn.textContent = UI.source_save;
+  saveBtn.addEventListener("click", async () => {
+    const res = await apiPost("/api/source-repo", {
+      owner: ownerInput.value.trim(),
+      repo: repoInput.value.trim(),
+      branch: branchInput.value.trim() || "master",
+    });
+    if (res.error) {
+      alert(res.error);
+      return;
+    }
+    alert(UI.source_saved);
+    await renderSourceTab();
+  });
+  body.appendChild(saveBtn);
+
+  box.appendChild(body);
+  container.appendChild(box);
+}
+
 async function renderWebTab() {
   const container = document.getElementById("categories");
   container.innerHTML = "";
@@ -255,7 +482,7 @@ async function renderWebTab() {
   header.style.background = "var(--tier-yellow-bg)";
   header.style.color = "var(--tier-yellow-text)";
   header.style.cursor = "default";
-  header.innerHTML = "<span>Webové rozhraní modulu</span>";
+  header.innerHTML = `<span>${UI.web_tab_header}</span>`;
   box.appendChild(header);
 
   const body = document.createElement("div");
@@ -265,14 +492,12 @@ async function renderWebTab() {
   const hint = document.createElement("p");
   hint.style.fontSize = "13px";
   hint.style.color = "var(--text-muted)";
-  hint.textContent =
-    "Modul má svoje vlastní webové rozhraní (na adrese 192.168.4.1), přes které lze některé věci " +
-    "nastavovat i za běhu, bez nutnosti nahrávat firmware znovu. Vyber, které chceš používat:";
+  hint.textContent = UI.web_tab_hint;
   body.appendChild(hint);
 
   const options = [
-    { value: "original", label: "Původní web (od autora projektu) - anglicky, jednoduchý vzhled" },
-    { value: "new", label: "Nový vylepšený web (připravujeme - zatím není hotový)" },
+    { value: "original", label: UI.web_opt_original },
+    { value: "new", label: UI.web_opt_new },
   ];
 
   options.forEach((opt) => {
@@ -311,8 +536,15 @@ async function switchTab(key) {
 
   if (key === "vehicle") {
     await selectVehicle(vehicleSelect.value);
+  } else if (key === "source") {
+    renderChannelMap([]);
+    renderChannelCalibration([]);
+    renderDashBoardSettings(null);
+    await renderSourceTab();
   } else if (key === "web") {
     renderChannelMap([]);
+    renderChannelCalibration([]);
+    renderDashBoardSettings(null);
     await renderWebTab();
   } else {
     const data = await apiPost("/api/select-settings-file", { key });
@@ -368,19 +600,19 @@ async function checkForUpdate() {
   const result = await apiPost("/api/check-update");
   const banner = document.getElementById("update-banner");
   if (result.status === "no_internet_no_local") {
-    banner.textContent = "Není dostupný internet a zatím nemám žádnou lokální kopii originálu. Připoj se k internetu a načti stránku znovu.";
+    banner.textContent = UI.banner_no_internet;
     banner.classList.remove("hidden");
   } else if (result.status === "first_download_needed") {
-    banner.textContent = "Stahuji originální projekt poprvé...";
+    banner.textContent = UI.banner_first_download;
     banner.classList.remove("hidden");
     await apiPost("/api/download-update");
     banner.classList.add("hidden");
   } else if (result.status === "update_available") {
-    banner.innerHTML = "Je dostupná novější verze originálu. ";
+    banner.innerHTML = UI.banner_update_available;
     const btn = document.createElement("button");
-    btn.textContent = "Aktualizovat";
+    btn.textContent = UI.btn_update;
     btn.addEventListener("click", async () => {
-      banner.textContent = "Stahuji aktualizaci...";
+      banner.textContent = UI.banner_downloading_update;
       await apiPost("/api/download-update");
       banner.classList.add("hidden");
       await loadVehicleList();
@@ -480,7 +712,7 @@ function renderInfoTable(entries, title, hint, valueKey) {
 
     const fn = document.createElement("span");
     fn.className = "channel-map-function";
-    fn.textContent = entry.unused ? `${entry.function} (nevyužito)` : entry.function;
+    fn.textContent = entry.unused ? `${entry.function} ${UI.unused_suffix}` : entry.function;
     item.appendChild(fn);
 
     table.appendChild(item);
@@ -491,9 +723,8 @@ function renderInfoTable(entries, title, hint, valueKey) {
 function renderChannelMap(entries) {
   renderInfoTable(
     entries,
-    "Zapojení kanálů (vždy vidět, nezávisle na úrovni)",
-    "U PWM je číslo kanálu fyzický pin CHx na desce, kam přivedeš daný výstup z přijímače. " +
-      "U SBUS/IBUS/SUMD/PPM (jeden datový vodič) je to pořadové číslo kanálu nastavené ve vysílačce.",
+    UI.channel_map_title,
+    UI.channel_map_hint,
     "channel"
   );
 }
@@ -501,9 +732,8 @@ function renderChannelMap(entries) {
 function renderLightPinMap(entries) {
   renderInfoTable(
     entries,
-    "Zapojení světel (vždy vidět, nezávisle na úrovni)",
-    "Kam na desce (GPIO pin) připojit každé světlo. Přesné hodnoty se liší podle zvoleného typu desky " +
-      "v kartě Obecná nastavení.",
+    UI.light_map_title,
+    UI.light_map_hint,
     "pin"
   );
 }
@@ -515,13 +745,13 @@ function makeAutoZeroBulkOffButton(allParams) {
 
   const label = document.createElement("span");
   label.className = "param-label";
-  label.textContent = "Automatické vynulování - hromadná akce";
+  label.textContent = UI.autozero_bulk_label;
   wrap.appendChild(label);
 
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "secondary-button";
-  btn.textContent = "Vypnout pro všechny kanály";
+  btn.textContent = UI.autozero_bulk_btn;
   btn.addEventListener("click", async () => {
     const targets = allParams.filter(
       (p) => p.name && p.name.startsWith("channelAutoZero[") && p.value === "true"
@@ -537,8 +767,186 @@ function makeAutoZeroBulkOffButton(allParams) {
   return wrap;
 }
 
+function renderChannelCalibration(entries) {
+  const wrap = document.getElementById("channel-cal");
+  if (!wrap) return;
+  if (!entries.length) {
+    wrap.classList.add("hidden");
+    wrap.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hidden");
+  wrap.innerHTML = "";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "channel-map-title";
+  titleEl.textContent = UI.cal_title;
+  wrap.appendChild(titleEl);
+
+  const hintEl = document.createElement("div");
+  hintEl.className = "channel-map-hint";
+  hintEl.textContent = UI.cal_hint;
+  wrap.appendChild(hintEl);
+
+  const table = document.createElement("div");
+  table.className = "channel-cal-table";
+
+  const head = document.createElement("div");
+  head.className = "channel-cal-row channel-cal-head";
+  [UI.cal_col_channel, UI.cal_col_function, UI.cal_col_reversed, UI.cal_col_autozero].forEach((h) => {
+    const c = document.createElement("span");
+    c.textContent = h;
+    head.appendChild(c);
+  });
+  table.appendChild(head);
+
+  entries.forEach((e) => {
+    const row = document.createElement("div");
+    row.className = "channel-cal-row";
+
+    const ch = document.createElement("span");
+    ch.textContent = e.ch;
+    row.appendChild(ch);
+
+    const fn = document.createElement("span");
+    fn.textContent = e.function || "-";
+    if (!e.function) fn.classList.add("unused");
+    row.appendChild(fn);
+
+    const mkToggle = (checked, paramIndex) => {
+      const lab = document.createElement("span");
+      lab.className = "channel-cal-toggle";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !!checked;
+      cb.disabled = paramIndex === undefined || paramIndex === null;
+      cb.addEventListener("change", async () => {
+        await apiPost("/api/param", { index: paramIndex, value: cb.checked ? "true" : "false" });
+        markUnsaved();
+      });
+      lab.appendChild(cb);
+      return lab;
+    };
+
+    row.appendChild(mkToggle(e.reversed, e.channelReversedIndex));
+    row.appendChild(mkToggle(e.autoZero, e.channelAutoZeroIndex));
+
+    table.appendChild(row);
+  });
+
+  wrap.appendChild(table);
+}
+
+function renderDashBoardSettings(dash) {
+  const wrap = document.getElementById("dash-settings");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+
+  // 非仪表盘卡片: dash === null 表示"该卡片不存在此区块"; undefined 同样隐藏
+  if (currentTab !== "dashboard") {
+    wrap.classList.add("hidden");
+    return;
+  }
+  wrap.classList.remove("hidden");
+
+  const title = document.createElement("div");
+  title.className = "channel-map-title";
+  title.textContent = UI.dashboard_title;
+  wrap.appendChild(title);
+
+  if (!dash) {
+    const miss = document.createElement("div");
+    miss.className = "channel-map-hint";
+    miss.textContent = UI.dashboard_missing;
+    wrap.appendChild(miss);
+    return;
+  }
+
+  const hint = document.createElement("div");
+  hint.className = "channel-map-hint";
+  hint.textContent = UI.dashboard_hint;
+  wrap.appendChild(hint);
+
+  dash.params.forEach((param) => {
+    const row = document.createElement("div");
+    row.className = "param-row";
+
+    const labelWrap = document.createElement("div");
+    labelWrap.style.flex = "1";
+    labelWrap.style.minWidth = "200px";
+    const labelEl = document.createElement("span");
+    labelEl.className = "param-label";
+    labelEl.textContent = param.label;
+    labelWrap.appendChild(labelEl);
+    if (param.comment) {
+      const expl = document.createElement("span");
+      expl.className = "param-explanation";
+      expl.textContent = param.comment;
+      labelWrap.appendChild(expl);
+    }
+    row.appendChild(labelWrap);
+
+    if (param.kind === "boolean_value") {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = param.value === "true";
+      cb.addEventListener("change", async () => {
+        const res = await apiPost("/api/dash-param", { name: param.name, value: cb.checked ? "true" : "false" });
+        if (res.error) alert(res.error);
+        flashSaved();
+      });
+      row.appendChild(cb);
+    } else {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.value = param.value;
+      input.style.width = "100px";
+      input.addEventListener("change", async () => {
+        const res = await apiPost("/api/dash-param", { name: param.name, value: input.value });
+        if (res.error) {
+          alert(res.error);
+          input.value = param.value;
+          return;
+        }
+        flashSaved();
+      });
+      row.appendChild(input);
+    }
+    wrap.appendChild(row);
+  });
+
+  // 色彩顺序 (BGR/RGB 构建环境)
+  const envRow = document.createElement("div");
+  envRow.className = "param-row";
+  const envLabel = document.createElement("span");
+  envLabel.className = "param-label";
+  envLabel.textContent = UI.dashboard_bgr;
+  envRow.appendChild(envLabel);
+  const envSel = document.createElement("select");
+  envSel.style.width = "220px";
+  [
+    { v: "bgr", t: UI.dashboard_bgr_bgr },
+    { v: "rgb", t: UI.dashboard_bgr_rgb },
+  ].forEach((o) => {
+    const opt = document.createElement("option");
+    opt.value = o.v;
+    opt.textContent = o.t;
+    if (dash.bgrEnv === o.v) opt.selected = true;
+    envSel.appendChild(opt);
+  });
+  envSel.addEventListener("change", async () => {
+    const res = await apiPost("/api/dash-env", { env: envSel.value });
+    if (res.error) alert(res.error);
+    flashSaved();
+  });
+  envRow.appendChild(envSel);
+  wrap.appendChild(envRow);
+}
+
 function renderCategories(data) {
   renderChannelMap(data.channelMap || []);
+  renderChannelCalibration(data.channelCalibration || []);
+  renderDashBoardSettings(data.dashBoardSettings);
   if (data.lightPinMap) {
     renderLightPinMap(data.lightPinMap);
   }
@@ -568,7 +976,7 @@ function renderCategories(data) {
       const dot = document.createElement("button");
       dot.type = "button";
       dot.className = `tier-dot dot-${tier}${cat.tier === tier ? " selected" : ""}`;
-      dot.title = `Nastavit barvu celé složky na ${tier}`;
+      dot.title = `${UI.cat_tier_prefix} ${tier}`;
       dot.addEventListener("click", async (e) => {
         e.stopPropagation();
         await apiPost("/api/debug/set-category-tier", { key: cat.categoryKey, tier });
@@ -740,13 +1148,13 @@ function renderParamRow(param) {
 }
 
 function markUnsaved() {
-  document.getElementById("save-status").textContent = "Neuložené změny";
+  document.getElementById("save-status").textContent = UI.unsaved;
 }
 
 function setupBottomBar() {
   document.getElementById("save-button").addEventListener("click", async () => {
     await apiPost("/api/save");
-    document.getElementById("save-status").textContent = "Uloženo";
+    document.getElementById("save-status").textContent = UI.saved;
     setTimeout(() => { document.getElementById("save-status").textContent = ""; }, 2000);
   });
 
@@ -757,7 +1165,9 @@ function setupBottomBar() {
     logContent.textContent = "";
     logPanel.classList.remove("hidden");
 
-    const { jobId } = await apiPost("/api/upload");
+    const targetSel = document.getElementById("upload-target");
+    const target = targetSel ? targetSel.value : "main";
+    const { jobId } = await apiPost("/api/upload", { target });
     uploadJobId = jobId;
     let since = 0;
     if (uploadPollTimer) clearInterval(uploadPollTimer);

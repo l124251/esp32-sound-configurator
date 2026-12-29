@@ -69,3 +69,58 @@ def set_web_interface_choice(choice: str) -> None:
     data = load_settings()
     data["webInterfaceChoice"] = choice
     save_settings(data)
+
+
+# ---------------------------------------------------------------------------
+# 固件源码仓库设置 (fork 支持): 默认指向上游原作者仓库, 用户可改为自己的 fork
+# ---------------------------------------------------------------------------
+DEFAULT_SOURCE_OWNER = "TheDIYGuy999"
+DEFAULT_SOURCE_REPO = "Rc_Engine_Sound_ESP32"
+DEFAULT_SOURCE_BRANCH = "master"
+
+
+def get_source_repo() -> dict:
+    data = load_settings()
+    owner = data.get("sourceOwner") or DEFAULT_SOURCE_OWNER
+    repo = data.get("sourceRepo") or DEFAULT_SOURCE_REPO
+    branch = data.get("sourceBranch") or DEFAULT_SOURCE_BRANCH
+    # 基本防呆: 非法字符直接回落默认值
+    for val in (owner, repo, branch):
+        if not val or any(c in val for c in ' \\@:"<>|&%$'):
+            return {
+                "owner": DEFAULT_SOURCE_OWNER,
+                "repo": DEFAULT_SOURCE_REPO,
+                "branch": DEFAULT_SOURCE_BRANCH,
+            }
+    return {"owner": owner, "repo": repo, "branch": branch}
+
+
+def get_dash_bgr_env() -> str:
+    """副板 TFT_eSPI 色彩环境: 'bgr' (默认 esp32dev) 或 'rgb' (esp32dev_rgb)."""
+    env = load_settings().get("dashBgrEnv")
+    return env if env in ("bgr", "rgb") else "bgr"
+
+
+def set_dash_bgr_env(env: str) -> None:
+    if env not in ("bgr", "rgb"):
+        raise ValueError(f"Unsupported dash bgr env: {env}")
+    data = load_settings()
+    data["dashBgrEnv"] = env
+    save_settings(data)
+
+
+def set_source_repo(owner: str, repo: str, branch: str) -> None:
+    if not owner or not repo or not branch:
+        raise ValueError("owner/repo/branch must be non-empty")
+    # branch 允许 '/' (如 feature/xxx), owner/repo 不允许
+    if any(c in owner for c in ' /\\@:"<>|&%$'):
+        raise ValueError(f"invalid character in owner: {owner}")
+    if any(c in repo for c in ' /\\@:"<>|&%$'):
+        raise ValueError(f"invalid character in repo: {repo}")
+    if any(c in branch for c in ' \\@:"<>|&%$'):
+        raise ValueError(f"invalid character in branch: {branch}")
+    data = load_settings()
+    data["sourceOwner"] = owner
+    data["sourceRepo"] = repo
+    data["sourceBranch"] = branch
+    save_settings(data)

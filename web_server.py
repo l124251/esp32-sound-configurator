@@ -14,6 +14,7 @@ mnohem jednodušší než řešit session cookies apod.
 """
 
 import json
+import re
 import shutil
 import threading
 import time
@@ -132,6 +133,7 @@ _current_vehicle_file: "vp.VehicleFile | None" = None
 _last_activity_time = time.time()
 _HEARTBEAT_TIMEOUT_SECONDS = 45
 _current_vehicle_entry: "vp.VehicleEntry | None" = None
+_current_tab_key = None  # fork: 当前卡片, 供 /api/params 决定是否附带通道校准表
 _jobs: dict[str, dict] = {}  # job_id -> {"lines": [...], "status": "running"/"done"/"error", "process": Popen|None}
 _job_counter = 0
 
@@ -151,7 +153,86 @@ def _working_paths():
         "vehicles_dir": src_dir / "vehicles",
         "sounds_dir": src_dir / "vehicles" / "sounds",
         "platformio_ini": WORKING_PROJECT_DIR / "platformio.ini",
+        "dash_board_dir": WORKING_PROJECT_DIR / "dashboard_board",
+        "dash_board_ino": WORKING_PROJECT_DIR / "dashboard_board" / "src" / "dashboard_board.ino",
     }
+
+
+# ---------------------------------------------------------------------------
+# fork 新增: 仪表盘副板参数 (dashboard_board/src/dashboard_board.ino)
+# 直接行级读写, 修改即落盘 (副板文件独立于主工程的"保存"流程)
+# ---------------------------------------------------------------------------
+_DASH_BOARD_PARAMS = [
+    # (变量名, 类型, zh标签, en标签)
+    ("dashRotation", "number", "屏幕旋转方向", "Display rotation"),
+    ("dashShowLogo", "bool", "开机显示 logo 画面", "Show boot logo"),
+    ("dashIpsPanel", "bool", "IPS 屏 (关闭色彩反相, 黑底)", "IPS panel (no color inversion)"),
+    ("linkTimeoutMs", "number", "失联判定超时 (毫秒)", "Link timeout (ms)"),
+]
+
+_dash_param_re = re.compile(
+    r'^(?P<indent>\s*)(?P<type>uint8_t|uint16_t|uint32_t|int8_t|int16_t|int32_t|int|float|boolean|bool)'
+    r'\s+(?P<name>\w+)\s*=\s*(?P<value>[^;]+?)\s*;(?P<gap>\s*//\s*(?P<comment>.*))?$'
+)
+
+
+def _dash_board_available() -> bool:
+    paths = _working_paths()
+    return (paths["dash_board_dir"] / "platformio.ini").exists() and paths["dash_board_ino"].exists()
+
+
+def _parse_dash_board(lang: str):
+    if not _dash_board_available():
+        return None
+    paths = _working_paths()
+    lines = paths["dash_board_ino"].read_text(encoding='utf-8').splitlines()
+    entries = []
+    for name, kind, label_zh, label_en in _DASH_BOARD_PARAMS:
+        for i, line in enumerate(lines):
+            m = _dash_param_re.match(line)
+            if m and m.group('name') == name:
+                value = m.group('value').strip()
+                entries.append({
+                    "name": name,
+                    "kind": "boolean_value" if value in ("true", "false") else "number_input",
+                    "label": label_zh if lang == "zh" else label_en,
+                    "value": value,
+                    "comment": (m.group('comment') or "").strip(),
+                })
+                break
+    return {
+        "params": entries,
+        "bgrEnv": settings.get_dash_bgr_env(),
+    }
+
+
+def _set_dash_board_param(name: str, new_value: str) -> bool:
+    valid = {n for n, _k, _z, _e in _DASH_BOARD_PARAMS}
+    if name not in valid:
+        return False
+    if name in ("dashRotation",):
+        if not new_value.isdigit() or not (0 <= int(new_value) <= 3):
+            return False
+    elif name in ("linkTimeoutMs",):
+        if not new_value.isdigit() or not (300 <= int(new_value) <= 60000):
+            return False
+    elif name in ("dashShowLogo", "dashIpsPanel"):
+        if new_value not in ("true", "false"):
+            return False
+    else:
+        return False
+    paths = _working_paths()
+    if not paths["dash_board_ino"].exists():
+        return False
+    lines = paths["dash_board_ino"].read_text(encoding='utf-8').splitlines()
+    for i, line in enumerate(lines):
+        m = _dash_param_re.match(line)
+        if m and m.group('name') == name:
+            comment_suffix = m.group('gap') if m.group('gap') else ""
+            lines[i] = f"{m.group('indent')}{m.group('type')} {name} = {new_value};{comment_suffix}"
+            paths["dash_board_ino"].write_text("\n".join(lines) + "\n", encoding='utf-8')
+            return True
+    return False
 
 
 def _get_translator() -> Translator:
@@ -392,6 +473,54 @@ def _build_channel_map(vf: vp.VehicleFile, active_profile_name, lang: str) -> li
     return entries
 
 
+# fork 新增: 通道校准表 - 把当前遥控器 profile 里的 channelReversed[] /
+# channelAutoZero[] 数组元素与通道功能定义合并成"每通道一行"的直观表格.
+# 返回行列表: {ch, chNum, function, functionDefine, reversed, autoZero,
+#              reversedIndex, autoZeroIndex}
+# reversedIndex / autoZeroIndex 是 vf.params 里的下标, 前端直接 POST /api/param 修改.
+def _build_channel_calibration(vf: vp.VehicleFile, active_profile_name, lang: str) -> list[dict]:
+    by_name = {}
+    for idx, param in enumerate(vf.params):
+        if param.kind != "number":
+            continue
+        owner = getattr(param, "profile_owner", None)
+        if active_profile_name is not None and owner != active_profile_name:
+            continue
+        name = param.name
+        m = re.match(r"^(channelReversed|channelAutoZero)\[(CH\d+)\]$", name)
+        if m:
+            arr, ch = m.group(1), m.group(2)
+            row = by_name.setdefault(ch, {"ch": ch, "reversed": None, "autoZero": None})
+            key = "reversed" if arr == "channelReversed" else "autoZero"
+            row[key] = param.value.strip() == "true"
+            row[arr + "Index"] = idx
+        elif name in _CHANNEL_FUNCTION_NAMES:
+            ch_num = param.value.strip()
+            try:
+                ch = f"CH{int(ch_num)}"
+            except ValueError:
+                continue  # NONE 等非数字值: 该功能未分配通道
+            row = by_name.setdefault(ch, {"ch": ch, "reversed": None, "autoZero": None})
+            row["function"] = get_param_label(name, lang, name)
+            row["functionDefine"] = name
+            row["channel"] = ch_num
+
+    def ch_key(ch: str) -> int:
+        try:
+            return int(ch[2:])
+        except ValueError:
+            return 999
+
+    rows = []
+    for ch in sorted(by_name.keys(), key=ch_key):
+        r = by_name[ch]
+        r.setdefault("function", "")
+        r.setdefault("functionDefine", "")
+        rows.append(r)
+    return rows
+
+
+
 def _ensure_working_copy_prepared():
     """Připraví working_project (kopie + připnutí verze platformy), pokud ještě neexistuje pro tento běh."""
     if WORKING_PROJECT_DIR.exists() and (WORKING_PROJECT_DIR / "platformio.ini").exists():
@@ -404,13 +533,37 @@ def _ensure_working_copy_prepared():
         platformio_ini.pin_compatible_platform_version(paths["platformio_ini"])
 
 
-def _run_job_upload(job_id: str) -> None:
+def _run_job_upload(job_id: str, target: str = "main") -> None:
     job = _jobs[job_id]
-    job["lines"].append("正在启动固件上传...")
+    job["lines"].append(
+        "正在启动固件上传（仪表盘副板）..." if target == "dash" else "正在启动固件上传（主车板）..."
+    )
+    try:
+        _ensure_working_copy_prepared()
+    except Exception as e:
+        job["status"] = "error"
+        job["lines"].append(f"准备工作副本失败: {e}")
+        return
+    if target == "dash":
+        # fork 新增: 副板工程目录 (仓库内 dashboard_board/)
+        project_dir = WORKING_PROJECT_DIR / "dashboard_board"
+        if not (project_dir / "platformio.ini").exists():
+            job["status"] = "error"
+            job["lines"].append(
+                "未找到 dashboard_board 工程目录。请确认源码仓库设置为包含无线仪表盘功能的分支"
+                "（如 l124251/Rc_Engine_Sound_ESP32 的 feature/wireless-dashboard），并在通用页检查更新。"
+            )
+            return
+    else:
+        project_dir = WORKING_PROJECT_DIR
+    pio_args = ["run", "--target", "upload"]
+    if target == "dash" and settings.get_dash_bgr_env() == "rgb":
+        # fork: 副板 RGB 色彩环境 (platformio.ini 中的 esp32dev_rgb)
+        pio_args = ["run", "-e", "esp32dev_rgb", "--target", "upload"]
     pio_runner.ensure_known_dependencies()
     try:
         result = pio_runner.run_pio_with_auto_dependency_fix(
-            ["run", "--target", "upload"], cwd=str(WORKING_PROJECT_DIR)
+            pio_args, cwd=str(project_dir)
         )
         for line in (result.stdout or "").splitlines():
             job["lines"].append(line)
@@ -434,7 +587,7 @@ def _run_job_monitor(job_id: str) -> None:
     job["lines"].append("正在连接开发板...")
     try:
         process = subprocess.Popen(
-            ["pio", "device", "monitor"],
+            [*pio_runner.get_pio_command(), "device", "monitor"],
             cwd=str(WORKING_PROJECT_DIR),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -514,6 +667,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"ok": True})
         if path == "/api/web-interface-choice":
             return self._api_get_web_interface_choice()
+        if path == "/api/source-repo":
+            return self._api_get_source_repo()
         if path.startswith("/api/sound/"):
             return self._api_sound(path[len("/api/sound/"):])
         if path.startswith("/api/job/"):
@@ -564,6 +719,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/debug/set-tab-tier": self._api_debug_set_tab_tier,
             "/api/debug/set-note": self._api_debug_set_note,
             "/api/web-interface-choice": self._api_set_web_interface_choice,
+            "/api/source-repo": self._api_set_source_repo,
+            "/api/dash-param": self._api_set_dash_param,
+            "/api/dash-env": self._api_set_dash_env,
             "/api/shutdown": self._api_shutdown,
             "/api/debug/clear": self._api_debug_clear,
             "/api/upload": self._api_start_upload,
@@ -733,9 +891,29 @@ class Handler(BaseHTTPRequestHandler):
 
         self._send_json({"vehicles": vehicles})
 
+    def _api_set_dash_param(self, body):
+        name = body.get("name")
+        value = str(body.get("value", "")).strip()
+        if not name:
+            return self._send_json({"error": "missing name"}, 400)
+        _ensure_working_copy_prepared()
+        if not _dash_board_available():
+            return self._send_json({"error": "当前源码仓库不包含 dashboard_board 副板工程，请先在「源码仓库」卡片切换到 fork 分支并检查更新"}, 400)
+        if not _set_dash_board_param(name, value):
+            return self._send_json({"error": f"参数或取值不合法: {name} = {value}"}, 400)
+        self._send_json({"ok": True, "saved": True})
+
+    def _api_set_dash_env(self, body):
+        env = body.get("env")
+        if env not in ("bgr", "rgb"):
+            return self._send_json({"error": "unknown env"}, 400)
+        settings.set_dash_bgr_env(env)
+        self._send_json({"ok": True, "saved": True})
+
     def _api_get_tabs(self):
         tabs = [{"key": "vehicle", "label": "车辆"}]
         tabs += [{"key": key, "label": label} for key, label, _rel_path in SETTINGS_FILE_TABS]
+        tabs.append({"key": "source", "label": "源码仓库"})
         tabs.append({"key": "web", "label": "网页"})
         for tab in tabs:
             tab["tier"] = param_tiers.get_tab_tier(tab["key"])
@@ -743,11 +921,11 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"tabs": tabs})
 
     def _api_select_settings_file(self, body):
-        global _current_vehicle_file, _current_vehicle_entry
+        global _current_vehicle_file, _current_vehicle_entry, _current_tab_key
         key = body.get("key")
         match = next((t for t in SETTINGS_FILE_TABS if t[0] == key), None)
         if match is None:
-            return self._send_json({"error": f"neznámá karta '{key}'"}, 400)
+            return self._send_json({"error": f"未知的配置卡片: '{key}'"}, 400)
 
         _ensure_working_copy_prepared()
         _, _label, rel_path = match
@@ -765,9 +943,25 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 _current_vehicle_file = vp.parse_vehicle_file(file_path)
             _current_vehicle_entry = None
+            _current_tab_key = key
 
         lang = settings.get_language() or "zh"
         response = _serialize_params(_current_vehicle_file, lang)
+        if key == "remote":
+            # fork 新增: 通道校准表 (方向/自动回零 与通道功能合并展示)
+            active_profile = None
+            for prm in _current_vehicle_file.params:
+                if prm.kind == "flag_choice":
+                    act = prm.active_option
+                    if act:
+                        active_profile = act.name
+                    break
+            response["channelCalibration"] = _build_channel_calibration(
+                _current_vehicle_file, active_profile, lang
+            )
+        if key == "dashboard":
+            # fork: 仪表盘卡片附带副板参数 (仓库支持无线仪表盘时)
+            response["dashBoardSettings"] = _parse_dash_board(lang)
         if key == "lights":
             general_settings_path = _working_paths()["general_settings"]
             board_is_wemos = bool(vp.read_board_flag(general_settings_path))
@@ -787,10 +981,11 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"ok": True})
 
     def _api_select_vehicle(self, body):
-        global _current_vehicle_file, _current_vehicle_entry
+        global _current_vehicle_file, _current_vehicle_entry, _current_tab_key
         filename = body.get("filename")
         if not filename:
             return self._send_json({"error": "missing filename"}, 400)
+        _current_tab_key = "vehicle"
 
         _ensure_working_copy_prepared()
         paths = _working_paths()
@@ -811,7 +1006,22 @@ class Handler(BaseHTTPRequestHandler):
         if _current_vehicle_file is None:
             return self._send_json({"error": "zadne vozidlo zatim neni vybrane"}, 400)
         lang = settings.get_language() or "zh"
-        self._send_json(_serialize_params(_current_vehicle_file, lang))
+        response = _serialize_params(_current_vehicle_file, lang)
+        if _current_tab_key == "dashboard":
+            response["dashBoardSettings"] = _parse_dash_board(lang)
+        if _current_tab_key == "remote":
+            # fork: 与 select-settings-file 保持同样的校准表输出
+            active_profile = None
+            for prm in _current_vehicle_file.params:
+                if prm.kind == "flag_choice":
+                    act = prm.active_option
+                    if act:
+                        active_profile = act.name
+                    break
+            response["channelCalibration"] = _build_channel_calibration(
+                _current_vehicle_file, active_profile, lang
+            )
+        self._send_json(response)
 
     def _api_set_param(self, body):
         if _current_vehicle_file is None:
@@ -867,11 +1077,33 @@ class Handler(BaseHTTPRequestHandler):
         self._send_bytes(wav_bytes, "audio/wav")
 
     def _api_start_upload(self, body):
+        target = body.get("target", "main")
+        if target not in ("main", "dash"):
+            return self._send_json({"error": "unknown upload target"}, 400)
         job_id = _new_job_id()
         _jobs[job_id] = {"lines": [], "status": "running", "process": None}
-        thread = threading.Thread(target=_run_job_upload, args=(job_id,), daemon=True)
+        thread = threading.Thread(target=_run_job_upload, args=(job_id, target), daemon=True)
         thread.start()
         self._send_json({"jobId": job_id})
+
+    def _api_get_source_repo(self):
+        src = settings.get_source_repo()
+        src["hasLocalCopy"] = updater.has_local_copy()
+        local = updater.load_local_version() or {}
+        src["localSha"] = local.get("sha", "")
+        src["localDate"] = local.get("date", "")
+        self._send_json(src)
+
+    def _api_set_source_repo(self, body):
+        owner = (body.get("owner") or "").strip()
+        repo = (body.get("repo") or "").strip()
+        branch = (body.get("branch") or "master").strip()
+        try:
+            settings.set_source_repo(owner, repo, branch)
+        except ValueError as e:
+            return self._send_json({"error": f"格式不合法: {e}"}, 400)
+        # 换源后强制重新校验更新 (旧 snapshot 的 version.json 属于别的仓库)
+        self._send_json({"ok": True})
 
     def _api_start_monitor(self, body):
         job_id = _new_job_id()
@@ -918,7 +1150,7 @@ def run_server():
             # Program uz jednou bezi na pozadi (napr. z minuleho spusteni,
             # kdyz se jen zavrelo okno prohlizece) - misto padu proste
             # otevreme prohlizec na tu uz bezici instanci.
-            print(f"Program už běží na pozadí - otevírám prohlížeč na {url}")
+            print(f"程序已在后台运行 - 正在打开浏览器 {url}")
             webbrowser.open(url)
             return
         raise
@@ -938,18 +1170,18 @@ def run_server():
             time.sleep(5)
             idle_seconds = time.time() - _last_activity_time
             if idle_seconds > _HEARTBEAT_TIMEOUT_SECONDS:
-                print("Žádná aktivita v prohlížeči - program se sám ukončuje.")
+                print("浏览器长时间无活动 - 程序自动退出。")
                 server.shutdown()
                 return
 
     threading.Thread(target=_watch_for_inactivity, daemon=True).start()
 
-    print(f"ESP32 Sound Configurator GUI běží na {url}")
-    print("Pro ukončení stiskni Ctrl+C v tomto okně.")
+    print(f"ESP32 Sound Configurator 图形界面运行于: {url}")
+    print("在此窗口按 Ctrl+C 可退出程序。")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nUkončuji server...")
+        print("\n正在关闭服务器...")
         server.shutdown()
 
 

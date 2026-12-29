@@ -24,6 +24,21 @@ MODULE_TO_PIP_PACKAGE = {
 _module_not_found_re = re.compile(r"No module named '([\w.]+)'")
 
 
+def get_pio_command() -> list[str]:
+    """返回可执行的 pio 命令。PATH 找不到时回退到默认安装位置。"""
+    pio_path = shutil.which("pio")
+    if pio_path:
+        return ["pio"]
+    home = Path.home()
+    for cand in (
+        home / ".platformio" / "penv" / "Scripts" / "pio.exe",   # Windows
+        home / ".platformio" / "penv" / "bin" / "pio",            # macOS/Linux
+    ):
+        if cand.exists():
+            return [str(cand)]
+    return ["pio"]  # 让后续报错信息保持原样
+
+
 def get_platformio_python() -> Optional[str]:
     """
     Zjistí cestu k Python interpretu, pod kterým reálně běží příkaz 'pio'.
@@ -36,7 +51,21 @@ def get_platformio_python() -> Optional[str]:
     """
     pio_path = shutil.which("pio")
     if not pio_path:
+        home = Path.home()
+        for cand in (
+            home / ".platformio" / "penv" / "Scripts" / "pio.exe",
+            home / ".platformio" / "penv" / "bin" / "pio",
+        ):
+            if cand.exists():
+                pio_path = str(cand)
+                break
+    if not pio_path:
         return None
+    # Windows 的 pio.exe 是二进制, 无 shebang - 直接用 penv 自带 python
+    if pio_path.lower().endswith(".exe"):
+        py = Path(pio_path).parent / "python.exe"
+        if py.exists():
+            return str(py)
     try:
         with open(pio_path, "r", encoding="utf-8", errors="ignore") as f:
             first_line = f.readline().strip()
@@ -86,7 +115,7 @@ def run_pio_with_auto_dependency_fix(
     result = None
     for _attempt in range(max_attempts):
         result = subprocess.run(
-            ["pio", *args], cwd=cwd, capture_output=True, text=True
+            [*get_pio_command(), *args], cwd=cwd, capture_output=True, text=True
         )
         if result.returncode == 0:
             return result
