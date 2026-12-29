@@ -101,6 +101,81 @@ def ensure_known_dependencies() -> None:
         pip_install(python_exe, pip_package)
 
 
+_platform_dl_fail_re = re.compile(
+    r"(Could not process command|Failed to connect|Connection was reset|"
+    r"unable to access|git.*clone.*failed|TimeoutError)", re.I)
+
+
+def _lib_name_from_url(url: str) -> str:
+    """从 GitHub 库 URL 提取本地缓存目录名 (与 lib_cache 目录约定一致)."""
+    u = url.split("?")[0].rstrip("/")
+    parts = [x for x in u.split("/") if x]
+    if "archive" in parts:
+        i = parts.index("archive")
+        if i >= 1:
+            return parts[i - 1]
+    return parts[-1] if parts else ""
+
+
+def _rewrite_lib_deps_to_cache(text: str) -> tuple[str, int]:
+    """lib_deps 里的 https 库 -> 本地 ~/ESP32_Sound_Configurator/lib_cache/<name>."""
+    from pathlib import Path as _P
+    cache = _P.home() / "ESP32_Sound_Configurator" / "lib_cache"
+    if not cache.exists():
+        return text, 0
+    count = 0
+
+    def repl(mm):
+        nonlocal count
+        indent, url, tail = mm.group(1), mm.group(2), mm.group(3) or ""
+        name = _lib_name_from_url(url)
+        cand = cache / name
+        if name and cand.exists() and any(cand.iterdir()):
+            count += 1
+            return f"{indent}file://{cand.as_posix()}{tail}"
+        return mm.group(0)
+
+    new_text = re.sub(r"^(\s*)(https?://\S+)(\s*(?:;.*)?)$", repl, text, flags=re.M)
+    return new_text, count
+
+
+def _try_pin_fallback(cwd: str) -> bool:
+    """编译疑似因网络下载失败: platformio.ini 回退已缓存平台版本 +
+    库依赖改指本地 lib_cache (存在才改)."""
+    from pathlib import Path as _P
+    import platformio_ini
+    ini = _P(cwd) / "platformio.ini"
+    if not ini.exists():
+        return False
+    with open(ini, "r", encoding="utf-8", newline="") as fh:
+        text = fh.read()
+    nl = "\r\n" if "\r\n" in text else "\n"
+    changed = False
+
+    m = re.search(r"^\s*platform\s*=\s*espressif32\s*@\s*([\d.]+)", text, re.M)
+    if m:
+        current = m.group(1)
+        fb = platformio_ini.fallback_pin_version(current)
+        if fb:
+            new_text = re.sub(
+                r"^(\s*platform\s*=\s*)espressif32\s*@\s*[\d.]+\s*(?:;[^\n]*)?$",
+                lambda mm: f"{mm.group(1)}espressif32 @ {fb} ; 已回退到本地缓存版本 {fb} (原目标 {current} 下载失败)",
+                text, count=1, flags=re.M)
+            if new_text != text:
+                text = new_text
+                changed = True
+
+    text2, nlibs = _rewrite_lib_deps_to_cache(text)
+    if nlibs:
+        text = text2
+        changed = True
+
+    if changed:
+        with open(ini, "w", encoding="utf-8", newline="") as fh:
+            fh.write(nl.join(text.splitlines()) + nl)
+    return changed
+
+
 def run_pio_with_auto_dependency_fix(
     args: list[str], cwd: str, max_attempts: int = 5
 ) -> subprocess.CompletedProcess:
@@ -121,6 +196,14 @@ def run_pio_with_auto_dependency_fix(
             return result
 
         combined_output = (result.stdout or "") + (result.stderr or "")
+        # fork: 平台/库下载失败 (网络不通) -> 回退到已缓存版本再试一次
+        if _platform_dl_fail_re.search(combined_output) and "No module named" not in combined_output:
+            if _try_pin_fallback(cwd):
+                result = subprocess.run(
+                    [*get_pio_command(), *args], cwd=cwd, capture_output=True, text=True
+                )
+                return result
+            return result
         match = _module_not_found_re.search(combined_output)
         if not match or not python_exe:
             return result

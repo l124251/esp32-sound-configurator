@@ -532,6 +532,7 @@ def _ensure_working_copy_prepared():
     shutil.copytree(VENDOR_SNAPSHOT_DIR, WORKING_PROJECT_DIR)
     paths = _working_paths()
     if paths["platformio_ini"].exists():
+        # fork: 自动选版 - 首选 6.0.1, 本机未缓存则用已缓存最高版本 (离线可编译)
         platformio_ini.pin_compatible_platform_version(paths["platformio_ini"])
 
 

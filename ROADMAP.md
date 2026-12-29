@@ -349,3 +349,22 @@ Shaker/侧灯/蓝闪灯不再互斥。配置器对应支持:
 - [x] 单元测试: 模拟行流验证 5 平台正确检出/相邻合并/中位与倒车半区
       忽略/抖动噪声不产生平台; API 冒烟 (非法端口 400, 坏端口任务
       正常收尾不崩服务).
+
+### 离线构建保障 (方案2, 完成)
+
+- [x] platformio_ini.py: 钉版策略升级 - choose_pin_version() 首选 6.0.1,
+      本机未缓存时自动改用已安装的最高版本; 正则兼容带注释行
+      ("platform = espressif32 ;use latest..."), 且尊重用户手动钉版
+      (无自动标记的 @x.y.z 行不改), 幂等.
+- [x] pio_runner.py: 编译输出命中网络失败特征 (连接重置/超时/git失败)
+      时自动执行一次回退重试: platformio.ini 改钉已缓存平台版本 +
+      lib_deps 的 https 库改指 ~/ESP32_Sound_Configurator/lib_cache/<name>
+      (仅当缓存存在; 首次运行已预置 8 个库副本).
+- [x] 修复回退行写坏 INI 的 bug: "3.2.0;注释" 粘连导致 pio 版本解析失败,
+      现保证版本号后留空格再接注释.
+- [x] 修复 pio 优先选中残缺 framework 包 (中断下载残留, 缺 variants)
+      导致 pins_arduino.h 找不到: 已删除 _broken_framework_6xx,
+      并确认 clean 后重建可恢复.
+- [x] 端到端: 删除 working_project -> 界面式 /api/upload 全流程 ->
+      自动重建+钉版+编译 (espressif32@6.0.1 框架本次联网下载成功) ->
+      COM7 烧录 SUCCESS.
