@@ -633,6 +633,8 @@ def _serialize_curves_card() -> dict:
                 "comment": a.get("comment", ""),
                 "context": a.get("context", ""),
                 "active": a["active"],
+                "usedWhen": a.get("usedWhen"),
+                "flagOn": a.get("flagOn"),
             })
         else:
             groups.append({
@@ -643,6 +645,8 @@ def _serialize_curves_card() -> dict:
                 "pairs": a["pairs"],
                 "context": a.get("context", ""),
                 "active": a["active"],
+                "usedWhen": a.get("usedWhen"),
+                "flagOn": a.get("flagOn"),
             })
     return {"groups": groups, "flags": {k: v for k, v in flags.items() if k != "NumberOfAutomaticGears"},
             "numGears": flags.get("NumberOfAutomaticGears")}
@@ -782,6 +786,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/dash-param": self._api_set_dash_param,
             "/api/dash-env": self._api_set_dash_env,
             "/api/curve-param": self._api_set_curve_param,
+            "/api/enable-flag": self._api_set_flag,
             "/api/shutdown": self._api_shutdown,
             "/api/debug/clear": self._api_debug_clear,
             "/api/upload": self._api_start_upload,
@@ -950,6 +955,41 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         self._send_json({"vehicles": vehicles})
+
+    def _api_set_flag(self, body):
+        # fork: 打开/关闭指定设置文件里的 #define 开关 (如 QUICRUN_FUSION)
+        fname = body.get("file")
+        name = body.get("name")
+        enabled = bool(body.get("enabled"))
+        allowed_files = {"3_ESC.h", "4_Transmission.h", "2_Remote.h", "0_generalSettings.h",
+                         "6_Lights.h", "8_Sound.h", "9_Dashboard.h", "10_Trailer.h"}
+        if fname not in allowed_files or not name or not re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
+            return self._send_json({"error": "参数不合法"}, 400)
+        _ensure_working_copy_prepared()
+        path = WORKING_PROJECT_DIR / "src" / fname
+        if not path.exists():
+            return self._send_json({"error": f"{fname} 不存在"}, 404)
+        with open(path, 'r', encoding='utf-8', newline='') as fh:
+            text = fh.read()
+        nl = '\r\n' if '\r\n' in text else '\n'
+        lines = text.splitlines()
+        pat = re.compile(rf'^(\s*)(//\s*)?(#define\s+{name}\b.*?)(\s*)$')
+        hit = False
+        for i, line in enumerate(lines):
+            m = pat.match(line)
+            if m:
+                indent, commented, define_part = m.group(1), m.group(2), m.group(3)
+                if enabled:
+                    lines[i] = f"{indent}{define_part}" if commented else line
+                else:
+                    lines[i] = f"{indent}// {define_part}" if not commented else line
+                hit = True
+                break
+        if not hit:
+            return self._send_json({"error": f"未找到 #define {name}"}, 404)
+        with open(path, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(nl.join(lines) + nl)
+        self._send_json({"ok": True, "saved": True})
 
     def _api_set_curve_param(self, body):
         spec_id = body.get("id")

@@ -138,6 +138,29 @@ const UI_TEXTS = {
     curves_save_arr: "Save array",
     curves_saved: "Written to curves.h",
     curves_err: "Save failed: ",
+    curves_used_when: "Requires compile flag",
+    curves_flag_off: "Flag disabled - array not compiled in",
+    curves_flag_on: "enabled",
+    esc_tool_title: "ESC linearity measurement tool (replaces ESCLinearity.xlsx)",
+    esc_tool_hint: "Steps: 1) enable ESC_DEBUG on the main board and reflash 2) measure real RPM at each pulse width 3) fill pulse-RPM pairs below 4) pick target 5) generate compensation points into curveQuicrunFusion (or your curve), optionally enabling QUICRUN_FUSION in one click.",
+    esc_tool_pwm: "Pulse us",
+    esc_tool_rpm: "Measured RPM",
+    esc_tool_gen: "Generate points",
+    esc_tool_enable_flag: "Also enable QUICRUN_FUSION flag",
+    esc_tool_apply: "Write curve",
+    esc_tool_target: "Target top RPM",
+    esc_tool_preview: "preview",
+    esc_tool_applied: "Compensation curve written to curves.h",
+    esc_tool_need2: "At least 3 valid rows needed",
+    esc_tool_noarr: "No writable compensation curve array found",
+    cal_sem_title: "Stick semantics (FUNCTION_R / FUNCTION_L: one stick, many functions)",
+    cal_sem_hint: "Each auxiliary channel distinguishes functions by [direction] x [hold style] x [DR switch]. Prerequisite: SWA set as Fly mode and CH2/CH4 Sport rate at 75% in the transmitter.",
+    cal_sem_col_op: "Operation",
+    cal_sem_col_dr100: "DR=100% (Normal)",
+    cal_sem_col_dr75: "DR=75% (Sport)",
+    cal_sem_hold: "Long hold",
+    cal_sem_toggle: "Toggle",
+    cal_sem_momentary: "Momentary",
   },
   zh: {
     quit_confirm: "确定要退出程序吗？后台服务器也会一并关闭。",
@@ -195,6 +218,29 @@ const UI_TEXTS = {
     curves_save_arr: "保存数组",
     curves_saved: "已写入 curves.h",
     curves_err: "保存失败：",
+    curves_used_when: "需要开启编译开关",
+    curves_flag_off: "该开关未启用, 数组暂不生效",
+    curves_flag_on: "已启用",
+    esc_tool_title: "ESC 线性实测工具 (替代 ESCLinearity.xlsx)",
+    esc_tool_hint: "流程: 1) 主板打开 ESC_DEBUG 重新编译烧录 2) 用转速计实测各脉宽下的实际转速 3) 在下表填入 脉宽-实测转速 对 4) 选目标(线性度) 5) 生成补偿点并写入 curveQuicrunFusion(或你的曲线), 同时可一键打开 QUICRUN_FUSION 开关。",
+    esc_tool_pwm: "脉宽 us",
+    esc_tool_rpm: "实测转速",
+    esc_tool_gen: "生成补偿点",
+    esc_tool_enable_flag: "同时启用 QUICRUN_FUSION 开关",
+    esc_tool_apply: "写入曲线",
+    esc_tool_target: "目标转速上限",
+    esc_tool_preview: "预览",
+    esc_tool_applied: "补偿曲线已写入 curves.h",
+    esc_tool_need2: "至少填 3 组有效数据",
+    esc_tool_noarr: "未找到可写入的补偿曲线数组",
+    cal_sem_title: "摇杆操作语义速查（FUNCTION_R / FUNCTION_L 一根摇杆多个功能）",
+    cal_sem_hint: "同一辅助通道按 [拨动方向] x [保持方式] x [DR 开关位置] 区分功能。前提: 遥控器已按说明把 SWA 设为 Fly mode 并把 CH2/CH4 的 Sport 行程设为 75%。",
+    cal_sem_col_op: "操作",
+    cal_sem_col_dr100: "DR=100% (Normal)",
+    cal_sem_col_dr75: "DR=75% (Sport)",
+    cal_sem_hold: "长拨保持",
+    cal_sem_toggle: "短拨来回",
+    cal_sem_momentary: "拨一下回中(瞬时)",
   },
 };
 UI_TEXTS.de = UI_TEXTS.en;
@@ -469,6 +515,14 @@ async function renderCurvesTab() {
       badge.textContent = UI.curves_inactive;
       header.appendChild(badge);
     }
+    if (grp.usedWhen) {
+      const ub = document.createElement("span");
+      ub.style.marginLeft = "10px";
+      ub.style.fontSize = "12px";
+      ub.textContent = `${UI.curves_used_when}: ${grp.usedWhen} (${grp.flagOn ? UI.curves_flag_on : UI.curves_flag_off})`;
+      if (!grp.flagOn) ub.style.color = "var(--tier-red-text, #a33)";
+      header.appendChild(ub);
+    }
     catDiv.appendChild(header);
 
     const body = document.createElement("div");
@@ -482,6 +536,8 @@ async function renderCurvesTab() {
     catDiv.appendChild(body);
     container.appendChild(catDiv);
   });
+
+  renderEscTool(container, data.groups);
 }
 
 function renderGearEditor(grp) {
@@ -646,6 +702,218 @@ function renderCurveEditor(grp) {
   }
   wrap.appendChild(col);
   return wrap;
+}
+
+function renderEscTool(container, groups) {
+  const curves = groups.filter((g) => g.kind === "curve" && /quicrun/i.test(g.name));
+  const box = document.createElement("div");
+  box.className = "category";
+  box.dataset.tier = "yellow";
+  const header = document.createElement("div");
+  header.className = "category-header";
+  header.style.background = "var(--tier-yellow-bg)";
+  header.style.color = "var(--tier-yellow-text)";
+  header.style.cursor = "default";
+  header.innerHTML = `<span>${UI.esc_tool_title}</span>`;
+  box.appendChild(header);
+  const body = document.createElement("div");
+  body.className = "category-body";
+  body.style.padding = "12px 14px";
+
+  const hint = document.createElement("p");
+  hint.style.fontSize = "12px";
+  hint.style.color = "var(--text-muted)";
+  hint.textContent = UI.esc_tool_hint;
+  body.appendChild(hint);
+
+  // 数据行: 脉宽 -> 实测转速 (前进/刹车半区对称, 只填 >1500 侧)
+  const rowsData = [
+    { pwm: 1600, rpm: "" }, { pwm: 1700, rpm: "" }, { pwm: 1800, rpm: "" },
+    { pwm: 1900, rpm: "" }, { pwm: 1980, rpm: "" },
+  ];
+  const table = document.createElement("div");
+  table.className = "esc-tool-table";
+  const head = document.createElement("div");
+  head.className = "esc-tool-row esc-tool-head";
+  [UI.esc_tool_pwm, UI.esc_tool_rpm].forEach((h) => {
+    const c = document.createElement("span");
+    c.textContent = h;
+    head.appendChild(c);
+  });
+  table.appendChild(head);
+  rowsData.forEach((r) => {
+    const row = document.createElement("div");
+    row.className = "esc-tool-row";
+    const p1 = document.createElement("input");
+    p1.type = "number"; p1.value = r.pwm; p1.style.width = "90px";
+    p1.addEventListener("change", () => { r.pwm = parseFloat(p1.value) || 0; });
+    const p2 = document.createElement("input");
+    p2.type = "number"; p2.placeholder = "RPM"; p2.style.width = "90px";
+    p2.addEventListener("change", () => { r.rpm = parseFloat(p2.value); });
+    row.appendChild(p1);
+    row.appendChild(p2);
+    table.appendChild(row);
+  });
+  body.appendChild(table);
+
+  // 目标上限 + 生成
+  const ctlRow = document.createElement("div");
+  ctlRow.style.display = "flex";
+  ctlRow.style.gap = "8px";
+  ctlRow.style.alignItems = "center";
+  ctlRow.style.marginTop = "8px";
+  const tgt = document.createElement("input");
+  tgt.type = "number"; tgt.value = 1400; tgt.style.width = "90px";
+  const tgtLab = document.createElement("span");
+  tgtLab.style.fontSize = "12px";
+  tgtLab.textContent = UI.esc_tool_target;
+  ctlRow.appendChild(tgtLab);
+  ctlRow.appendChild(tgt);
+
+  const genBtn = document.createElement("button");
+  genBtn.className = "secondary-button";
+  genBtn.textContent = UI.esc_tool_gen;
+  ctlRow.appendChild(genBtn);
+  body.appendChild(ctlRow);
+
+  // 预览
+  const preview = document.createElement("div");
+  preview.style.marginTop = "10px";
+  body.appendChild(preview);
+
+  // 写入目标选择 + 开关 + 应用
+  const applyRow = document.createElement("div");
+  applyRow.style.display = "flex";
+  applyRow.style.gap = "8px";
+  applyRow.style.alignItems = "center";
+  applyRow.style.marginTop = "8px";
+  const sel = document.createElement("select");
+  sel.style.width = "220px";
+  curves.forEach((c) => {
+    const o = document.createElement("option");
+    o.value = c.id;
+    o.textContent = c.name;
+    if (/Fusion/i.test(c.name)) o.selected = true;
+    sel.appendChild(o);
+  });
+  applyRow.appendChild(sel);
+
+  const flagLb = document.createElement("label");
+  flagLb.style.fontSize = "12px";
+  flagLb.style.display = "flex";
+  flagLb.style.gap = "4px";
+  flagLb.style.alignItems = "center";
+  const flagCb = document.createElement("input");
+  flagCb.type = "checkbox";
+  flagCb.checked = true;
+  flagLb.appendChild(flagCb);
+  flagLb.appendChild(document.createTextNode(UI.esc_tool_enable_flag));
+  applyRow.appendChild(flagLb);
+
+  const applyBtn = document.createElement("button");
+  applyBtn.className = "primary-button";
+  applyBtn.textContent = UI.esc_tool_apply;
+  applyBtn.disabled = true;
+  applyRow.appendChild(applyBtn);
+  body.appendChild(applyRow);
+
+  let generated = null;
+
+  genBtn.addEventListener("click", () => {
+    const pts = rowsData
+      .filter((r) => r.rpm && r.rpm > 0 && r.pwm > 1500 && r.pwm <= 2000)
+      .sort((a, b) => a.pwm - b.pwm);
+    if (pts.length < 3) { alert(UI.esc_tool_need2); return; }
+    const target = parseFloat(tgt.value) || 1400;
+
+    // rpm_of: 分段线性; pwm_of: 反函数(分段线性 + 端点外推钳位)
+    const xs = [1500, ...pts.map((p) => p.pwm)];
+    const ys = [0, ...pts.map((p) => p.rpm)];
+    const interp = (arr, x) => {
+      if (x <= arr[0][0]) return arr[0][1];
+      for (let i = 0; i < arr.length - 1; i++) {
+        const [x0, y0] = arr[i], [x1, y1] = arr[i + 1];
+        if (x <= x1) return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+      }
+      return arr[arr.length - 1][1];
+    };
+    const fwd = xs.map((x, i) => [x, ys[i]]);
+    const rev = ys.map((y, i) => [y, xs[i]]);
+    const pwmFor = (rpm) => {
+      const p = interp(rev, rpm);
+      return Math.max(1500, Math.min(2000, p));
+    };
+    // 13 点: 0,1000..1400(step100 反向半区镜像),1500,1600..2000,3000
+    const out = [[0, 0]];
+    for (let x = 1000; x <= 1400; x += 100) {
+      const desired = ((1500 - x) / 500) * target;
+      const comp = pwmFor(desired);
+      out.push([x, Math.round(3000 - comp)]);
+    }
+    out.push([1500, 1500]);
+    for (let x = 1600; x <= 2000; x += 100) {
+      const desired = ((x - 1500) / 500) * target;
+      const comp = pwmFor(desired);
+      out.push([x, Math.round(comp)]);
+    }
+    out.push([3000, 3000]);
+    generated = out;
+
+    // SVG 预览
+    preview.innerHTML = "";
+    const W = 260, H = 150, M = 18;
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("width", W); svg.setAttribute("height", H);
+    svg.style.background = "var(--bg-page)";
+    svg.style.borderRadius = "8px";
+    const sx = (v) => M + ((v - 1000) / 1000) * (W - 2 * M);
+    const sy = (v) => H - M - ((v - 1000) / 1000) * (H - 2 * M);
+    const diag = document.createElementNS(svgNS, "line");
+    diag.setAttribute("x1", sx(1000)); diag.setAttribute("y1", sy(1000));
+    diag.setAttribute("x2", sx(2000)); diag.setAttribute("y2", sy(2000));
+    diag.setAttribute("stroke", "#bbb"); diag.setAttribute("stroke-dasharray", "4 3");
+    svg.appendChild(diag);
+    const poly = document.createElementNS(svgNS, "polyline");
+    poly.setAttribute("points", out.filter((_, i) => i > 0 && i < out.length - 1)
+      .map(([a, b]) => `${sx(a)},${sy(b)}`).join(" "));
+    poly.setAttribute("fill", "none"); poly.setAttribute("stroke", "#5B7FAE");
+    poly.setAttribute("stroke-width", "2");
+    svg.appendChild(poly);
+    out.filter((_, i) => i > 0 && i < out.length - 1).forEach(([a, b]) => {
+      const c = document.createElementNS(svgNS, "circle");
+      c.setAttribute("cx", sx(a)); c.setAttribute("cy", sy(b));
+      c.setAttribute("r", "3"); c.setAttribute("fill", "#7A9E7E");
+      svg.appendChild(c);
+    });
+    preview.appendChild(svg);
+    applyBtn.disabled = curves.length === 0;
+    if (curves.length === 0) {
+      const w = document.createElement("span");
+      w.textContent = UI.esc_tool_noarr;
+      w.style.fontSize = "12px";
+      preview.appendChild(w);
+    }
+  });
+
+  applyBtn.addEventListener("click", async () => {
+    if (!generated) return;
+    const targetArr = curves.find((c) => c.id === sel.value) || curves[0];
+    if (targetArr.pairs.length !== generated.length) {
+      alert(`${UI.curves_err}${targetArr.name} 有 ${targetArr.pairs.length} 点, 工具生成 ${generated.length} 点`);
+      return;
+    }
+    const res = await apiPost("/api/curve-param", { id: targetArr.id, values: generated });
+    if (res.error) { alert(UI.curves_err + res.error); return; }
+    if (flagCb.checked) {
+      await apiPost("/api/enable-flag", { file: "3_ESC.h", name: "QUICRUN_FUSION", enabled: true });
+    }
+    alert(UI.esc_tool_applied);
+    await renderCurvesTab();
+  });
+
+  box.appendChild(body);
+  container.appendChild(box);
 }
 
 async function renderSourceTab() {
@@ -1098,6 +1366,47 @@ function renderChannelCalibration(entries) {
   });
 
   wrap.appendChild(table);
+
+  // fork: 摇杆操作语义速查表 (以 Flysky FS-i6X 类 profile 为例)
+  const sem = document.createElement("details");
+  sem.className = "cal-semantics";
+  const semTitle = document.createElement("summary");
+  semTitle.textContent = UI.cal_sem_title;
+  sem.appendChild(semTitle);
+  const semHint = document.createElement("p");
+  semHint.style.fontSize = "12px";
+  semHint.style.color = "var(--text-muted)";
+  semHint.style.margin = "6px 0";
+  semHint.textContent = UI.cal_sem_hint;
+  sem.appendChild(semHint);
+  const semTable = document.createElement("div");
+  semTable.className = "cal-sem-table";
+  const SEM_ROWS = [
+    [UI.cal_sem_col_op, UI.cal_sem_col_dr100, UI.cal_sem_col_dr75],
+    ["FUNCTION_R " + UI.cal_sem_hold + "↑", "远/近光切换", "灯光状态上翻"],
+    ["FUNCTION_R " + UI.cal_sem_hold + "↓", "音量切换", "发动机开/关"],
+    ["FUNCTION_R " + UI.cal_sem_momentary + "↑", "大灯闪灯", "大灯闪灯"],
+    ["FUNCTION_R " + UI.cal_sem_momentary + "↓", "Jake 刹车", "Jake 刹车"],
+    ["FUNCTION_L " + UI.cal_sem_hold + "←", "左转向灯", "双闪"],
+    ["FUNCTION_L " + UI.cal_sem_hold + "→", "右转向灯", "5th wheel 解锁*"],
+  ];
+  SEM_ROWS.forEach((r, ri) => {
+    const row = document.createElement("div");
+    row.className = "cal-sem-row" + (ri === 0 ? " cal-sem-head" : "");
+    r.forEach((cell) => {
+      const c = document.createElement("span");
+      c.textContent = cell;
+      row.appendChild(c);
+    });
+    semTable.appendChild(row);
+  });
+  sem.appendChild(semTable);
+  const note = document.createElement("p");
+  note.style.fontSize = "11px";
+  note.style.color = "var(--text-muted)";
+  note.textContent = "* PWM模式不可用; 具体功能以当前车辆配置为准";
+  sem.appendChild(note);
+  wrap.appendChild(sem);
 }
 
 function renderDashBoardSettings(dash) {

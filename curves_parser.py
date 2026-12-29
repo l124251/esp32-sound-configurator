@@ -183,7 +183,9 @@ def parse_curves_file(curves_path: Path, flags: dict) -> list[dict]:
                     "values": [int(v) for v in raw_vals],
                     "sizeText": size.strip(),
                     "comment": (comment or "").strip(),
-                    "active": cur_active() if req_flag is None else bool(flags.get(req_flag)),
+                    "active": cur_active(),
+                    "usedWhen": req_flag,
+                    "flagOn": bool(flags.get(req_flag)) if req_flag else None,
                     "context": cur_context(),
                 })
             i += 1
@@ -218,7 +220,9 @@ def parse_curves_file(curves_path: Path, flags: dict) -> list[dict]:
                     "endLine": j,
                     "pairs": [[a, b] for _l, a, b in pairs],
                     "pairLines": [p[0] for p in pairs],
-                    "active": cur_active() if req_flag is None else bool(flags.get(req_flag)),
+                    "active": cur_active(),
+                    "usedWhen": req_flag,
+                    "flagOn": bool(flags.get(req_flag)) if req_flag else None,
                     "context": cur_context(),
                 })
                 i = j + 1
