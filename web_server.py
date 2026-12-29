@@ -648,6 +648,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._serve_static("app.js", "application/javascript; charset=utf-8")
         if path == "/style.css":
             return self._serve_static("style.css", "text/css; charset=utf-8")
+        if path == "/icon.png":
+            return self._serve_static("icon.png", "image/png")
 
         if path == "/api/bootstrap":
             return self._api_bootstrap()
