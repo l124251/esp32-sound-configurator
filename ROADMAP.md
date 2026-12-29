@@ -265,3 +265,45 @@ GUI vrstva (ať už to bude např. desktopová appka nebo webové rozhraní v
 prohlížeči) by měla tyto moduly volat přímo, bez nutnosti cokoliv
 přepisovat - `cli.py` je jen jeden konkrétní způsob, jak s nimi mluvit,
 GUI bude jiný.
+
+## 中文分支 (l124251) 追加进度 - 2026-12
+
+### 汉化补全 (完成)
+
+- [x] `param_labels.py`: 254 个参数短标签 + 38 个选项名全部补 `"zh"` 键,
+      并入原 cs/en/de 字典结构 (不再打平行补丁)。
+- [x] `web/app.js`: 新增 `UI_TEXTS` 四语言表, 22 处硬编码捷克语界面文本
+      全部改为查表 (退出确认/保存状态/更新横幅/接线说明/tier 提示等);
+      `applyHeaderLanguage()` 同步切换 `UI`。
+- [x] 后端用户可见文本改中文: `web_server.py` (错误提示/控制台输出 6 处),
+      `updater.py`, `gui.py`, `sound_convert.py`。
+- [x] 覆盖率复核: 86 类别 + 254 参数说明 zh 缺失 0 (转义感知校验)。
+
+### 无线仪表盘 (WIRELESS_DASHBOARD) 配套功能 (完成)
+
+背景: 固件 fork `l124251/Rc_Engine_Sound_ESP32` 分支
+`feature/wireless-dashboard` 新增第三块 ESP32 副板经 ESP-NOW 渲染仪表盘的
+完整方案 (主板发送 dashData / 副板 dashboard_board 工程渲染), 使仪表盘与
+Shaker/侧灯/蓝闪灯不再互斥。配置器对应支持:
+
+- [x] **源码仓库可配置** (paths.py `repo_urls()` + settings.py
+      `get/set_source_repo()` + 新卡片"源码仓库"): 默认仍指向上游
+      TheDIYGuy999, 可切换到 fork 任意分支; branch 允许 `/` (feature/xxx)。
+- [x] **多板烧录**: `/api/upload` 增加 `target: "main" | "dash"`,
+      界面底部新增板选下拉 (主车板/仪表盘副板), 副板编译目录为
+      working_project/dashboard_board (仓库无该目录时给出明确指引)。
+- [x] **通道校准卡** (2_Remote.h): `_build_channel_calibration()` 把当前
+      遥控器 profile 的 channelReversed[]/channelAutoZero[] 数组与通道
+      功能定义合并成每通道一行 (通道/功能/反向开关/自动回零开关),
+      勾选直接写回原数组行。端到端测试通过 (切换->验证->还原, 文件零残留)。
+- [x] `pio_runner.py`: pio 不在 PATH 时自动回退 `~/.platformio/penv`
+      (Windows Scripts / Unix bin), shebang 读取对 pio.exe 失效时改用
+      penv 自带 python; monitor 的裸 "pio" 调用同步修复。
+
+已知边界 (下一步候选):
+
+- [ ] 副板参数 (dashRotation/dashShowLogo/dashIpsPanel/BGR 环境) 目前需手改
+      dashboard_board/src/dashboard_board.ino, 计划纳入仪表盘卡片并让
+      target=dash 烧录前自动写入 (含 esp32dev_rgb 环境选择)。
+- [ ] ESC 线性曲线编辑卡 (curves.h 数组) 与齿比卡未做。
+- [ ] 通道校准卡未做"拨杆时长 x DR 模式"语义说明内嵌 (adjustmentsRemote.xlsx 内容)。
