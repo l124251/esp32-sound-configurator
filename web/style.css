@@ -545,3 +545,16 @@ input[type="checkbox"] { width: 18px; height: 18px; }
 .esc-tool-table { display: flex; flex-direction: column; gap: 4px; max-width: 320px; }
 .esc-tool-row { display: flex; gap: 8px; align-items: center; }
 .esc-tool-head { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
+/* fork: ESC 串口采集平台列表 */
+.esc-plateaus { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.esc-plateau-chip {
+  border: 1px solid var(--cat-blue-border, #9db4cf);
+  background: var(--cat-blue-bg, #EAF1F8);
+  color: var(--cat-blue-text, #33526F);
+  border-radius: 14px;
+  padding: 3px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.esc-plateau-chip.used { opacity: 0.45; }

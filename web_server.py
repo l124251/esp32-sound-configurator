@@ -21,6 +21,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Optional
 from urllib.parse import urlparse, parse_qs
 
 import pio_runner
@@ -666,6 +667,81 @@ def _find_curve_group(spec_id: str):
     return None
 
 
+_ESC_PWM_RE = re.compile(r"escPulseWidth:\s+(\d+)")
+
+
+def _esc_capture_feed_line(job: dict, line: str) -> None:
+    """从一行 ESC_DEBUG 输出提取 escPulseWidth 并做平台(plateau)检测.
+
+    平台 = 脉宽在 ±30us 内连续保持 >=4 个样本 (约 1.2s). 新平台开始时结算
+    上一个平台; 只保留前进半区 (>1510us) 的平台, 去重相邻近似值.
+    """
+    m = _ESC_PWM_RE.search(line)
+    if not m:
+        return
+    pwm = int(m.group(1))
+    now = time.time()
+    job["live"] = {"pwm": pwm, "t": now}
+    cur = job.get("cur")
+    if cur is not None and abs(pwm - cur["sum"] / cur["n"]) <= 30 and (now - cur["t0"]) < 5:
+        cur["sum"] += pwm
+        cur["n"] += 1
+        cur["t0"] = now
+        return
+    # 结算旧平台, 开新平台
+    if cur is not None and cur["n"] >= 4:
+        avg = round(cur["sum"] / cur["n"])
+        if 1510 < avg <= 2000:
+            pls = job["plateaus"]
+            if not pls or abs(pls[-1]["pwm"] - avg) > 30:
+                pls.append({"pwm": avg, "n": cur["n"]})
+    job["cur"] = {"sum": pwm, "n": 1, "t0": now}
+
+
+def _run_job_esc_capture(job_id: str, port: Optional[str]) -> None:
+    import subprocess
+
+    job = _jobs[job_id]
+    job["plateaus"] = []
+    job["live"] = None
+    job["cur"] = None
+    job["lines"].append("正在启动 ESC 数据采集 (需要主板已烧录带 ESC_DEBUG 的固件)...")
+    args = pio_runner.get_pio_command() + ["device", "monitor", "--quiet"]
+    if port:
+        args += ["--port", port]
+    try:
+        process = subprocess.Popen(
+            args,
+            cwd=str(WORKING_PROJECT_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        job["process"] = process
+        for raw in process.stdout:
+            line = raw.rstrip("\n")
+            if job.get("stop_requested"):
+                break
+            _esc_capture_feed_line(job, line)
+        # 结束时结算最后一个平台
+        cur = job.get("cur")
+        if cur is not None and cur["n"] >= 4:
+            avg = round(cur["sum"] / cur["n"])
+            if 1510 < avg <= 2000:
+                pls = job["plateaus"]
+                if not pls or abs(pls[-1]["pwm"] - avg) > 30:
+                    pls.append({"pwm": avg, "n": cur["n"]})
+        job["status"] = "done"
+        job["lines"].append("采集结束。")
+    except FileNotFoundError:
+        job["status"] = "error"
+        job["lines"].append("无法启动 'pio' - 是否已安装 PlatformIO？")
+    except Exception as e:
+        job["status"] = "error"
+        job["lines"].append(f"意外错误: {e}")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # ztlumeni defaultniho logovani do konzole
@@ -729,6 +805,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._api_get_web_interface_choice()
         if path == "/api/source-repo":
             return self._api_get_source_repo()
+        if path.startswith("/api/esc-capture/"):
+            job_id = path[len("/api/esc-capture/"):]
+            return self._api_esc_capture_status(job_id)
         if path == "/api/curves":
             _ensure_working_copy_prepared()
             return self._send_json(_serialize_curves_card())
@@ -787,6 +866,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/dash-env": self._api_set_dash_env,
             "/api/curve-param": self._api_set_curve_param,
             "/api/enable-flag": self._api_set_flag,
+            "/api/esc-capture/start": self._api_esc_capture_start,
+            "/api/esc-capture/stop": self._api_esc_capture_stop,
             "/api/shutdown": self._api_shutdown,
             "/api/debug/clear": self._api_debug_clear,
             "/api/upload": self._api_start_upload,
@@ -955,6 +1036,42 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         self._send_json({"vehicles": vehicles})
+
+    def _api_esc_capture_start(self, body):
+        _ensure_working_copy_prepared()
+        port = (body.get("port") or "").strip() or None
+        if port and not re.fullmatch(r"COM\d+|/dev/[\w./-]+", port):
+            return self._send_json({"error": "端口名不合法"}, 400)
+        job_id = _new_job_id()
+        _jobs[job_id] = {"lines": [], "status": "running", "process": None,
+                         "plateaus": [], "live": None, "cur": None}
+        thread = threading.Thread(target=_run_job_esc_capture, args=(job_id, port), daemon=True)
+        thread.start()
+        self._send_json({"jobId": job_id})
+
+    def _api_esc_capture_status(self, job_id: str):
+        job = _jobs.get(job_id)
+        if job is None:
+            return self._send_json({"error": "job 不存在"}, 404)
+        self._send_json({
+            "status": job["status"],
+            "live": job.get("live"),
+            "plateaus": job.get("plateaus", []),
+            "lines": job["lines"][-3:],
+        })
+
+    def _api_esc_capture_stop(self, body):
+        job = _jobs.get(body.get("jobId"))
+        if job is None:
+            return self._send_json({"error": "job 不存在"}, 404)
+        job["stop_requested"] = True
+        process = job.get("process")
+        if process is not None:
+            try:
+                process.terminate()
+            except Exception:
+                pass
+        self._send_json({"ok": True})
 
     def _api_set_flag(self, body):
         # fork: 打开/关闭指定设置文件里的 #define 开关 (如 QUICRUN_FUSION)

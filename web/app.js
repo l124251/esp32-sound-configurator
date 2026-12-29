@@ -153,6 +153,12 @@ const UI_TEXTS = {
     esc_tool_applied: "Compensation curve written to curves.h",
     esc_tool_need2: "At least 3 valid rows needed",
     esc_tool_noarr: "No writable compensation curve array found",
+    esc_cap_btn: "Auto-capture from serial",
+    esc_cap_stop: "Stop capture",
+    esc_cap_hint: "Live pulse width shown while capturing. Hold the throttle stick at a position for ~2s, then move to the next. Detected plateaus appear below - click one to fill the nearest table row.",
+    esc_cap_live: "live",
+    esc_cap_plat: "detected plateaus",
+    esc_cap_none: "none yet",
     cal_sem_title: "Stick semantics (FUNCTION_R / FUNCTION_L: one stick, many functions)",
     cal_sem_hint: "Each auxiliary channel distinguishes functions by [direction] x [hold style] x [DR switch]. Prerequisite: SWA set as Fly mode and CH2/CH4 Sport rate at 75% in the transmitter.",
     cal_sem_col_op: "Operation",
@@ -233,6 +239,12 @@ const UI_TEXTS = {
     esc_tool_applied: "补偿曲线已写入 curves.h",
     esc_tool_need2: "至少填 3 组有效数据",
     esc_tool_noarr: "未找到可写入的补偿曲线数组",
+    esc_cap_btn: "从串口自动采集",
+    esc_cap_stop: "停止采集",
+    esc_cap_hint: "采集期间实时显示当前脉宽。将油门摇杆在每个位置稳定保持约 2 秒再移到下一位置，检测到的平台会列在下方，点击即可填入表格最近行。",
+    esc_cap_live: "实时",
+    esc_cap_plat: "已检测平台",
+    esc_cap_none: "暂无",
     cal_sem_title: "摇杆操作语义速查（FUNCTION_R / FUNCTION_L 一根摇杆多个功能）",
     cal_sem_hint: "同一辅助通道按 [拨动方向] x [保持方式] x [DR 开关位置] 区分功能。前提: 遥控器已按说明把 SWA 设为 Fly mode 并把 CH2/CH4 的 Sport 行程设为 75%。",
     cal_sem_col_op: "操作",
@@ -775,6 +787,102 @@ function renderEscTool(container, groups) {
   genBtn.textContent = UI.esc_tool_gen;
   ctlRow.appendChild(genBtn);
   body.appendChild(ctlRow);
+
+  // ---- fork: 串口自动采集 ----
+  const capRow = document.createElement("div");
+  capRow.style.display = "flex";
+  capRow.style.gap = "8px";
+  capRow.style.alignItems = "center";
+  capRow.style.marginTop = "10px";
+  const capBtn = document.createElement("button");
+  capBtn.className = "secondary-button";
+  capBtn.textContent = UI.esc_cap_btn;
+  capRow.appendChild(capBtn);
+  const portInput = document.createElement("input");
+  portInput.type = "text";
+  portInput.placeholder = "COM7";
+  portInput.style.width = "70px";
+  portInput.title = "主板串口号 (留空用 pio 默认)";
+  capRow.appendChild(portInput);
+  const liveSpan = document.createElement("span");
+  liveSpan.style.fontSize = "12px";
+  liveSpan.style.color = "var(--text-muted)";
+  capRow.appendChild(liveSpan);
+  body.appendChild(capRow);
+
+  const capHint = document.createElement("p");
+  capHint.style.fontSize = "12px";
+  capHint.style.color = "var(--text-muted)";
+  capHint.style.margin = "4px 0";
+  capHint.textContent = UI.esc_cap_hint;
+  body.appendChild(capHint);
+
+  const platBox = document.createElement("div");
+  platBox.className = "esc-plateaus";
+  body.appendChild(platBox);
+
+  let capJob = null;
+  let capTimer = null;
+
+  const renderPlateaus = (list) => {
+    platBox.innerHTML = "";
+    const lab = document.createElement("span");
+    lab.style.fontSize = "12px";
+    lab.style.color = "var(--text-muted)";
+    lab.textContent = UI.esc_cap_plat + ": ";
+    platBox.appendChild(lab);
+    if (!list.length) {
+      const n = document.createElement("span");
+      n.style.fontSize = "12px";
+      n.textContent = UI.esc_cap_none;
+      platBox.appendChild(n);
+      return;
+    }
+    list.forEach((pl) => {
+      const chip = document.createElement("button");
+      chip.className = "esc-plateau-chip";
+      chip.textContent = pl.pwm + " us";
+      chip.addEventListener("click", () => {
+        // 填入最接近的空行或对应行
+        let best = 0, bestDiff = 1e9;
+        rowsData.forEach((r, i) => {
+          const d = Math.abs(r.pwm - pl.pwm);
+          if (d < bestDiff) { bestDiff = d; best = i; }
+        });
+        rowsData[best].pwm = pl.pwm;
+        const inputs = table.querySelectorAll("input");
+        inputs[best * 2].value = pl.pwm;
+        inputs[best * 2 + 1].focus();
+        chip.classList.add("used");
+      });
+      platBox.appendChild(chip);
+    });
+  };
+  renderPlateaus([]);
+
+  capBtn.addEventListener("click", async () => {
+    if (!capJob) {
+      const res = await apiPost("/api/esc-capture/start", { port: portInput.value.trim() });
+      if (res.error) { alert(res.error); return; }
+      capJob = res.jobId;
+      capBtn.textContent = UI.esc_cap_stop;
+      capTimer = setInterval(async () => {
+        if (!capJob) return;
+        const st = await apiGet(`/api/esc-capture/${capJob}`);
+        if (st.error) { clearInterval(capTimer); capJob = null; capBtn.textContent = UI.esc_cap_btn; return; }
+        if (st.live) liveSpan.textContent = `${UI.esc_cap_live}: ${st.live.pwm} us`;
+        if (st.plateaus) renderPlateaus(st.plateaus);
+        if (st.status !== "running") {
+          clearInterval(capTimer);
+          capJob = null;
+          capBtn.textContent = UI.esc_cap_btn;
+          liveSpan.textContent = "";
+        }
+      }, 1000);
+    } else {
+      await apiPost("/api/esc-capture/stop", { jobId: capJob });
+    }
+  });
 
   // 预览
   const preview = document.createElement("div");
