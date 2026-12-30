@@ -715,31 +715,34 @@ def _esc_capture_feed_line(job: dict, line: str) -> None:
 
 
 def _run_job_esc_capture(job_id: str, port: Optional[str]) -> None:
-    import subprocess
-
     job = _jobs[job_id]
     job["plateaus"] = []
     job["live"] = None
     job["cur"] = None
-    job["lines"].append("正在启动 ESC 数据采集 (需要主板已烧录带 ESC_DEBUG 的固件)...")
-    args = pio_runner.get_pio_command() + ["device", "monitor", "--quiet"]
-    if port:
-        args += ["--port", port]
+    if not port:
+        try:
+            import serial.tools.list_ports
+            ports = [pp.device for pp in serial.tools.list_ports.comports()]
+        except Exception:
+            ports = []
+        if len(ports) == 1:
+            port = ports[0]
+            job["lines"].append(f"未填端口, 自动使用唯一串口: {port}")
+        else:
+            job["status"] = "error"
+            job["lines"].append("请指定主板串口号 (检测到: " + (", ".join(ports) or "无") + ")")
+            return
+    job["lines"].append(f"正在采集 {port} 的 ESC_DEBUG 输出 (需主板已烧调试固件)...")
     try:
-        process = subprocess.Popen(
-            args,
-            cwd=str(WORKING_PROJECT_DIR),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-        job["process"] = process
-        for raw in process.stdout:
-            line = raw.rstrip("\n")
-            if job.get("stop_requested"):
-                break
-            _esc_capture_feed_line(job, line)
+        ser = _open_serial(port)
+        job["process"] = ser
+        deadline = time.time() + 600  # 上限 10 分钟, 可提前点停止
+        pending = b""
+        while time.time() < deadline and not job.get("stop_requested"):
+            pending += ser.read(4096)
+            while b"\n" in pending:
+                raw, pending = pending.split(b"\n", 1)
+                _esc_capture_feed_line(job, raw.decode("utf-8", errors="ignore"))
         # 结束时结算最后一个平台
         cur = job.get("cur")
         if cur is not None and cur["n"] >= 4:
@@ -748,14 +751,15 @@ def _run_job_esc_capture(job_id: str, port: Optional[str]) -> None:
                 pls = job["plateaus"]
                 if not pls or abs(pls[-1]["pwm"] - avg) > 30:
                     pls.append({"pwm": avg, "n": cur["n"]})
+        try:
+            ser.close()
+        except Exception:
+            pass
         job["status"] = "done"
         job["lines"].append("采集结束。")
-    except FileNotFoundError:
-        job["status"] = "error"
-        job["lines"].append("无法启动 'pio' - 是否已安装 PlatformIO？")
     except Exception as e:
         job["status"] = "error"
-        job["lines"].append(f"意外错误: {e}")
+        job["lines"].append(f"串口错误: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -830,40 +834,79 @@ def _current_skin() -> str:
 _MAC_RE = re.compile(r"([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
 
 
-def _run_job_mac_read(job_id: str, port: Optional[str]) -> None:
-    import subprocess
+def _open_serial(port: str):
+    """pyserial 直开串口 (pio monitor 需交互终端, 后台服务不可用)."""
+    import serial
+    return serial.Serial(port, 115200, timeout=0.3)
 
+
+def _reset_esp32(s) -> None:
+    """DTR/RTS 时序复位 ESP32 (esptool 同款), 触发开机打印."""
+    try:
+        s.dtr = False
+        s.rts = True
+        time.sleep(0.1)
+        s.rts = False
+    except Exception:
+        pass
+
+
+def _run_job_mac_read(job_id: str, port: Optional[str]) -> None:
     job = _jobs[job_id]
     job["mac"] = None
-    job["lines"].append("正在连接副板串口 (读取开机打印的 MAC)...")
-    args = pio_runner.get_pio_command() + ["device", "monitor", "--quiet"]
-    if port:
-        args += ["--port", port]
-    try:
-        process = subprocess.Popen(args, cwd=str(WORKING_PROJECT_DIR),
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, bufsize=1)
-        job["process"] = process
-        deadline = time.time() + 25
-        for raw in process.stdout:
-            line = raw.rstrip("\n")
-            job["lines"].append(line)
-            m = _MAC_RE.search(line)
-            if m:
-                job["mac"] = m.group(0).upper().replace("-", ":")
-                break
-            if time.time() > deadline:
-                break
+    if not port:
+        # 未指定端口: 自动扫唯一可用串口
         try:
-            process.terminate()
+            import serial.tools.list_ports
+            ports = [pp.device for pp in serial.tools.list_ports.comports()]
+        except Exception:
+            ports = []
+        if len(ports) == 1:
+            port = ports[0]
+            job["lines"].append(f"未填端口, 自动使用唯一串口: {port}")
+        elif not ports:
+            job["status"] = "error"
+            job["lines"].append("系统当前没有任何串口设备 - 请插好副板 USB")
+            return
+        else:
+            job["status"] = "error"
+            job["lines"].append("检测到多个串口 " + ", ".join(ports) + " - 请在输入框指定")
+            return
+    job["lines"].append(f"正在连接 {port} 并复位副板 (读取开机 MAC 打印)...")
+    try:
+        ser = _open_serial(port)
+        job["process"] = ser
+        _reset_esp32(ser)
+        deadline = time.time() + 20
+        buf = b""
+        while time.time() < deadline and not job.get("stop_requested"):
+            buf += ser.read(4096)
+            txt = buf.decode("utf-8", errors="ignore")
+            # 只在 "Dashboard board MAC" 上下文附近取, 避免误抓 WiFi 本机 MAC
+            m = re.search(r"Dashboard board MAC[\s\S]{0,80}?([0-9A-Fa-f]{2}[:-]:?){5}[0-9A-Fa-f]{2}", txt)
+            if not m:
+                m2 = _MAC_RE.search(txt)
+                if m2 and "fill it into" in txt:
+                    job["mac"] = m2.group(0).upper().replace("-", ":")
+                    break
+            else:
+                mm = _MAC_RE.search(txt[m.start():m.start() + 120])
+                if mm:
+                    job["mac"] = mm.group(0).upper().replace("-", ":")
+                    break
+        for l in txt.splitlines()[-6:]:
+            if l.strip():
+                job["lines"].append(l.strip()[:100])
+        try:
+            ser.close()
         except Exception:
             pass
         job["status"] = "done" if job["mac"] else "error"
         if not job["mac"]:
-            job["lines"].append("超时未读到 MAC - 请确认副板已插 USB 且型号选择正确, 或按副板 RST 后重试")
+            job["lines"].append("超时未读到 MAC - 该板可能不是仪表盘副板固件, 或已被烧成其他程序")
     except Exception as e:
         job["status"] = "error"
-        job["lines"].append(f"意外错误: {e}")
+        job["lines"].append(f"串口错误: {e} (端口被占用? 关闭串口监视器后重试)")
 
 
 def _write_dash_mac_to_main(mac: str) -> bool:
@@ -1197,7 +1240,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api_esc_capture_start(self, body):
         _ensure_working_copy_prepared()
-        port = (body.get("port") or "").strip() or None
+        port = (body.get("port") or "").strip() or None  # 空 -> 自动检测唯一串口
         if port and not re.fullmatch(r"COM\d+|/dev/[\w./-]+", port):
             return self._send_json({"error": "端口名不合法"}, 400)
         job_id = _new_job_id()
@@ -1223,12 +1266,15 @@ class Handler(BaseHTTPRequestHandler):
         if job is None:
             return self._send_json({"error": "job 不存在"}, 404)
         job["stop_requested"] = True
-        process = job.get("process")
-        if process is not None:
+        handle = job.get("process")
+        if handle is not None:
             try:
-                process.terminate()
+                handle.close()
             except Exception:
-                pass
+                try:
+                    handle.terminate()
+                except Exception:
+                    pass
         self._send_json({"ok": True})
 
     def _api_set_flag(self, body):
