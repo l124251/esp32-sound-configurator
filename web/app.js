@@ -128,6 +128,14 @@ const UI_TEXTS = {
     dashboard_bgr_bgr: "BGR (default)",
     dashboard_bgr_rgb: "RGB (use if red/blue swapped)",
     dashboard_rotation_hint: "3 = normal, 1 = upside down",
+    dash_skin: "Dashboard skin (logo/colors)",
+    dash_skin_apply: "Apply skin",
+    dash_skin_applied: "Skin applied to working copy - reflash sub-board to take effect",
+    dash_mac_title: "Main ↔ sub-board wireless pairing",
+    dash_mac_read: "Read sub-board MAC",
+    dash_mac_write: "Write to main board config",
+    dash_mac_current: "Main board paired MAC",
+    dash_mac_hint: "Lost link after swapping boards = MAC mismatch. Steps: plug sub-board USB (fill port) -> Read MAC -> Write to config -> reflash with target 'main board'.",
     curves_title: "Gear ratios & compensation curves (curves.h / 9_Dashboard.h)",
     curves_hint: "Only arrays compiled in the current configuration branch are editable; grey entries belong to other branches (reference only). Gear values = actual ratio x10.",
     curves_inactive: "Inactive branch, read-only",
@@ -214,6 +222,14 @@ const UI_TEXTS = {
     dashboard_bgr_bgr: "BGR（默认）",
     dashboard_bgr_rgb: "RGB（红蓝互换时用）",
     dashboard_rotation_hint: "3 = 正常，1 = 上下颠倒",
+    dash_skin: "仪表盘皮肤（logo/配色）",
+    dash_skin_apply: "应用皮肤",
+    dash_skin_applied: "皮肤已应用到工作副本，重新烧录副板后生效",
+    dash_mac_title: "主板 ↔ 副板 无线配对",
+    dash_mac_read: "读取副板MAC",
+    dash_mac_write: "写入主板配置",
+    dash_mac_current: "主板当前配对地址",
+    dash_mac_hint: "换副板后无法连接 = 配对地址不一致。步骤: 副板插USB(填串口号)→读取副板MAC→写入主板配置→选「主车板」重新烧录。",
     curves_title: "齿比与补偿曲线（curves.h / 9_Dashboard.h）",
     curves_hint: "只有当前配置分支下真正参与编译的数组可以编辑；灰色条目属于其他分支，仅供参考。齿比数组数值 = 实际速比 ×10。",
     curves_inactive: "非活动分支（只读）",
@@ -1621,6 +1637,118 @@ function renderDashBoardSettings(dash) {
   });
   envRow.appendChild(envSel);
   wrap.appendChild(envRow);
+
+  // ---- 皮肤选择 (私有定制) ----
+  if (dash.skins && dash.skins.length > 1) {
+    const skinRow = document.createElement("div");
+    skinRow.className = "param-row";
+    const skinLabel = document.createElement("span");
+    skinLabel.className = "param-label";
+    skinLabel.textContent = UI.dash_skin;
+    skinRow.appendChild(skinLabel);
+    const skinSel = document.createElement("select");
+    skinSel.style.width = "220px";
+    dash.skins.forEach((sk) => {
+      const o = document.createElement("option");
+      o.value = sk.name;
+      o.textContent = sk.name;
+      if (dash.currentSkin === sk.name) o.selected = true;
+      skinSel.appendChild(o);
+    });
+    skinRow.appendChild(skinSel);
+    const skinBtn = document.createElement("button");
+    skinBtn.className = "secondary-button";
+    skinBtn.textContent = UI.dash_skin_apply;
+    skinBtn.addEventListener("click", async () => {
+      const res = await apiPost("/api/skin/apply", { name: skinSel.value });
+      if (res.error) alert(res.error);
+      else alert(UI.dash_skin_applied);
+    });
+    skinRow.appendChild(skinBtn);
+    wrap.appendChild(skinRow);
+  }
+
+  // ---- MAC 配对工具 ----
+  const macSec = document.createElement("div");
+  macSec.style.marginTop = "12px";
+  macSec.style.paddingTop = "10px";
+  macSec.style.borderTop = "1px dashed #999";
+  const macTitle = document.createElement("div");
+  macTitle.style.fontWeight = "600";
+  macTitle.style.fontSize = "13px";
+  macTitle.textContent = UI.dash_mac_title;
+  macSec.appendChild(macTitle);
+  const macHint = document.createElement("p");
+  macHint.style.fontSize = "12px";
+  macHint.style.color = "var(--text-muted)";
+  macHint.textContent = UI.dash_mac_hint;
+  macSec.appendChild(macHint);
+
+  const curRow = document.createElement("div");
+  curRow.style.fontSize = "12px";
+  curRow.style.margin = "4px 0";
+  curRow.textContent = `${UI.dash_mac_current}: ${dash.pairedMac || "-"}`;
+  macSec.appendChild(curRow);
+
+  const macRow = document.createElement("div");
+  macRow.style.display = "flex";
+  macRow.style.gap = "8px";
+  macRow.style.alignItems = "center";
+  const macPort = document.createElement("input");
+  macPort.type = "text";
+  macPort.placeholder = "COM6";
+  macPort.style.width = "70px";
+  macRow.appendChild(macPort);
+  const readBtn = document.createElement("button");
+  readBtn.className = "secondary-button";
+  readBtn.textContent = UI.dash_mac_read;
+  macRow.appendChild(readBtn);
+  const macShow = document.createElement("span");
+  macShow.style.fontSize = "13px";
+  macShow.style.fontWeight = "600";
+  macRow.appendChild(macShow);
+  const writeBtn = document.createElement("button");
+  writeBtn.className = "primary-button";
+  writeBtn.textContent = UI.dash_mac_write;
+  writeBtn.disabled = true;
+  macRow.appendChild(writeBtn);
+  macSec.appendChild(macRow);
+  wrap.appendChild(macSec);
+
+  let readMac = "";
+  readBtn.addEventListener("click", async () => {
+    readBtn.disabled = true;
+    macShow.textContent = "...";
+    const res = await apiPost("/api/mac-read/start", { port: macPort.value.trim() });
+    if (res.error) {
+      alert(res.error);
+      readBtn.disabled = false;
+      macShow.textContent = "";
+      return;
+    }
+    const jid = res.jobId;
+    const timer = setInterval(async () => {
+      const st = await apiGet(`/api/mac-read/${jid}`);
+      if (st.error || st.status !== "running") {
+        clearInterval(timer);
+        readBtn.disabled = false;
+        if (st.mac) {
+          readMac = st.mac;
+          macShow.textContent = st.mac;
+          writeBtn.disabled = false;
+        } else {
+          macShow.textContent = "";
+          alert((st.lines || []).slice(-1)[0] || "read failed");
+        }
+      }
+    }, 1000);
+  });
+
+  writeBtn.addEventListener("click", async () => {
+    const res = await apiPost("/api/mac-write", { mac: readMac });
+    if (res.error) alert(res.error);
+    else alert(res.hint || "OK");
+  });
 }
 
 function renderCategories(data) {

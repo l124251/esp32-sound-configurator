@@ -202,9 +202,24 @@ def _parse_dash_board(lang: str):
                     "comment": (m.group('comment') or "").strip(),
                 })
                 break
+    paired_mac = ""
+    dash_h = WORKING_PROJECT_DIR / "src" / "9_Dashboard.h"
+    if dash_h.exists():
+        m = re.search(r"defaultDashBroadcastAddress\[\]\s*=\s*\{([^}]*)\}",
+                      dash_h.read_text(encoding='utf-8', errors='ignore'))
+        if m:
+            try:
+                bytes_ = [int(x.strip(), 16) for x in m.group(1).split(',')]
+                if len(bytes_) == 6:
+                    paired_mac = ":".join(f"{b:02X}" for b in bytes_)
+            except ValueError:
+                pass
     return {
         "params": entries,
         "bgrEnv": settings.get_dash_bgr_env(),
+        "skins": _list_skins(),
+        "currentSkin": _current_skin(),
+        "pairedMac": paired_mac,
     }
 
 
@@ -743,6 +758,136 @@ def _run_job_esc_capture(job_id: str, port: Optional[str]) -> None:
         job["lines"].append(f"意外错误: {e}")
 
 
+# ---------------------------------------------------------------------------
+# fork 私有功能: 仪表盘皮肤 (含用户自制 logo/配色, 仅存本机, 不进 git 仓库)
+# 皮肤目录: ~/ESP32_Sound_Configurator/skins/<名称>/dashboard.{cpp,h} + dashLogos.h
+# ---------------------------------------------------------------------------
+SKINS_DIR = Path.home() / "ESP32_Sound_Configurator" / "skins"
+_SKIN_FILES = ("dashboard.cpp", "dashboard.h", "dashLogos.h")
+
+
+def _list_skins() -> list[dict]:
+    out = []
+    if SKINS_DIR.exists():
+        for d in sorted(SKINS_DIR.iterdir()):
+            if d.is_dir() and any((d / f).exists() for f in _SKIN_FILES):
+                n = sum(1 for f in _SKIN_FILES if (d / f).exists())
+                out.append({"name": d.name, "files": n})
+    out.insert(0, {"name": "默认(上游)", "files": 0})
+    return out
+
+
+def _apply_skin(name: str) -> dict:
+    """皮肤文件复制到 working_project 的主板 src/src 与副板 dashboard_board/src."""
+    targets = []
+    if name in ("", "默认(上游)", "default"):
+        # 还原: 从 vendor_snapshot 复制原版
+        src_dir = VENDOR_SNAPSHOT_DIR / "src" / "src"
+        dsts = [WORKING_PROJECT_DIR / "src" / "src"]
+        dash = WORKING_PROJECT_DIR / "dashboard_board" / "src"
+        if dash.exists():
+            dsts.append(dash)
+        for dst in dsts:
+            for f in _SKIN_FILES:
+                sp = src_dir / f
+                if sp.exists():
+                    shutil.copy2(sp, dst / f)
+            targets.append(str(dst))
+        return {"ok": True, "targets": targets, "restored": True}
+    skin_dir = SKINS_DIR / name
+    if not skin_dir.exists() or not any((skin_dir / f).exists() for f in _SKIN_FILES):
+        return {"error": f"皮肤 '{name}' 不存在或文件不全"}
+    dsts = [WORKING_PROJECT_DIR / "src" / "src"]
+    dash = WORKING_PROJECT_DIR / "dashboard_board" / "src"
+    if dash.exists():
+        dsts.append(dash)
+    for dst in dsts:
+        for f in _SKIN_FILES:
+            sp = skin_dir / f
+            if sp.exists():
+                shutil.copy2(sp, dst / f)
+        targets.append(str(dst))
+    return {"ok": True, "targets": targets}
+
+
+def _current_skin() -> str:
+    """比较 working_project 当前皮肤文件与本机皮肤目录, 返回匹配名."""
+    cur = WORKING_PROJECT_DIR / "src" / "src" / "dashLogos.h"
+    if not cur.exists():
+        return ""
+    data = cur.read_bytes()
+    if SKINS_DIR.exists():
+        for d in SKINS_DIR.iterdir():
+            f = d / "dashLogos.h"
+            if f.exists() and f.read_bytes() == data:
+                return d.name
+    return "默认(上游)"
+
+
+# ---------------------------------------------------------------------------
+# fork 私有功能: 副板 MAC 读取 + 写入主板配置
+# ---------------------------------------------------------------------------
+_MAC_RE = re.compile(r"([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
+
+
+def _run_job_mac_read(job_id: str, port: Optional[str]) -> None:
+    import subprocess
+
+    job = _jobs[job_id]
+    job["mac"] = None
+    job["lines"].append("正在连接副板串口 (读取开机打印的 MAC)...")
+    args = pio_runner.get_pio_command() + ["device", "monitor", "--quiet"]
+    if port:
+        args += ["--port", port]
+    try:
+        process = subprocess.Popen(args, cwd=str(WORKING_PROJECT_DIR),
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, bufsize=1)
+        job["process"] = process
+        deadline = time.time() + 25
+        for raw in process.stdout:
+            line = raw.rstrip("\n")
+            job["lines"].append(line)
+            m = _MAC_RE.search(line)
+            if m:
+                job["mac"] = m.group(0).upper().replace("-", ":")
+                break
+            if time.time() > deadline:
+                break
+        try:
+            process.terminate()
+        except Exception:
+            pass
+        job["status"] = "done" if job["mac"] else "error"
+        if not job["mac"]:
+            job["lines"].append("超时未读到 MAC - 请确认副板已插 USB 且型号选择正确, 或按副板 RST 后重试")
+    except Exception as e:
+        job["status"] = "error"
+        job["lines"].append(f"意外错误: {e}")
+
+
+def _write_dash_mac_to_main(mac: str) -> bool:
+    path = WORKING_PROJECT_DIR / "src" / "9_Dashboard.h"
+    if not path.exists():
+        return False
+    with open(path, "r", encoding="utf-8", newline="") as fh:
+        text = fh.read()
+    nl = "\r\n" if "\r\n" in text else "\n"
+    parts = mac.split(":")
+    if len(parts) != 6:
+        return False
+    arr = ", ".join("0x" + b.upper() for b in parts)
+    new_text, n = re.subn(
+        r"(uint8_t\s+defaultDashBroadcastAddress\[\]\s*=\s*)\{[^}]*\}",
+        lambda mm: mm.group(1) + "{" + arr + "}",
+        text)
+    if n != 1:
+        return False
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(nl.join(new_text.splitlines()) + nl)
+    return True
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # ztlumeni defaultniho logovani do konzole
@@ -809,6 +954,15 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/esc-capture/"):
             job_id = path[len("/api/esc-capture/"):]
             return self._api_esc_capture_status(job_id)
+        if path == "/api/skins":
+            return self._api_get_skins()
+        if path.startswith("/api/mac-read/"):
+            job_id = path[len("/api/mac-read/"):]
+            job = _jobs.get(job_id)
+            if job is None:
+                return self._send_json({"error": "job 不存在"}, 404)
+            return self._send_json({"status": job["status"], "mac": job.get("mac"),
+                                    "lines": job["lines"][-5:]})
         if path == "/api/curves":
             _ensure_working_copy_prepared()
             return self._send_json(_serialize_curves_card())
@@ -867,6 +1021,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/dash-env": self._api_set_dash_env,
             "/api/curve-param": self._api_set_curve_param,
             "/api/enable-flag": self._api_set_flag,
+            "/api/skin/apply": self._api_apply_skin,
+            "/api/mac-read/start": self._api_mac_read_start,
+            "/api/mac-write": self._api_mac_write,
             "/api/esc-capture/start": self._api_esc_capture_start,
             "/api/esc-capture/stop": self._api_esc_capture_stop,
             "/api/shutdown": self._api_shutdown,
@@ -1108,6 +1265,37 @@ class Handler(BaseHTTPRequestHandler):
         with open(path, 'w', encoding='utf-8', newline='') as fh:
             fh.write(nl.join(lines) + nl)
         self._send_json({"ok": True, "saved": True})
+
+    def _api_get_skins(self):
+        self._send_json({"skins": _list_skins(), "current": _current_skin()})
+
+    def _api_apply_skin(self, body):
+        _ensure_working_copy_prepared()
+        res = _apply_skin(body.get("name", ""))
+        if res.get("ok"):
+            self._send_json(res)
+        else:
+            self._send_json(res, 400)
+
+    def _api_mac_read_start(self, body):
+        _ensure_working_copy_prepared()
+        port = (body.get("port") or "").strip() or None
+        if port and not re.fullmatch(r"COM\d+|/dev/[\w./-]+", port):
+            return self._send_json({"error": "端口名不合法"}, 400)
+        job_id = _new_job_id()
+        _jobs[job_id] = {"lines": [], "status": "running", "process": None, "mac": None}
+        threading.Thread(target=_run_job_mac_read, args=(job_id, port), daemon=True).start()
+        self._send_json({"jobId": job_id})
+
+    def _api_mac_write(self, body):
+        mac = (body.get("mac") or "").strip().upper()
+        if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", mac):
+            return self._send_json({"error": "MAC 格式不合法 (应为 XX:XX:XX:XX:XX:XX)"}, 400)
+        _ensure_working_copy_prepared()
+        if not _write_dash_mac_to_main(mac):
+            return self._send_json({"error": "9_Dashboard.h 未找到配对地址定义 (源码仓库需为 fork 分支)"}, 404)
+        self._send_json({"ok": True, "mac": mac,
+                         "hint": "已写入工作副本, 请选「主车板」重新烧录后生效"})
 
     def _api_set_curve_param(self, body):
         spec_id = body.get("id")
