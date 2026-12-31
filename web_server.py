@@ -167,7 +167,7 @@ def _working_paths():
 _DASH_BOARD_PARAMS = [
     # (变量名, 类型, zh标签, en标签)
     ("dashRotation", "number", "屏幕旋转方向", "Display rotation"),
-    ("dashShowLogo", "bool", "开机显示 logo 画面", "Show boot logo"),
+    ("dashBootLogo", "logo", "开机画面", "Boot screen"),
     ("dashIpsPanel", "bool", "IPS 屏 (关闭色彩反相, 黑底)", "IPS panel (no color inversion)"),
     ("linkTimeoutMs", "number", "失联判定超时 (毫秒)", "Link timeout (ms)"),
 ]
@@ -196,7 +196,7 @@ def _parse_dash_board(lang: str):
                 value = m.group('value').strip()
                 entries.append({
                     "name": name,
-                    "kind": "boolean_value" if value in ("true", "false") else "number_input",
+                    "kind": "logo_select" if kind == "logo" else ("boolean_value" if value in ("true", "false") else "number_input"),
                     "label": label_zh if lang == "zh" else label_en,
                     "value": value,
                     "comment": (m.group('comment') or "").strip(),
@@ -233,8 +233,11 @@ def _set_dash_board_param(name: str, new_value: str) -> bool:
     elif name in ("linkTimeoutMs",):
         if not new_value.isdigit() or not (300 <= int(new_value) <= 60000):
             return False
-    elif name in ("dashShowLogo", "dashIpsPanel"):
+    elif name == "dashIpsPanel":
         if new_value not in ("true", "false"):
+            return False
+    elif name == "dashBootLogo":
+        if not new_value.isdigit() or not (0 <= int(new_value) <= 5):
             return False
     else:
         return False
@@ -575,9 +578,10 @@ def _run_job_upload(job_id: str, target: str = "main") -> None:
     else:
         project_dir = WORKING_PROJECT_DIR
     pio_args = ["run", "--target", "upload"]
-    if target == "dash" and settings.get_dash_bgr_env() == "rgb":
-        # fork: 副板 RGB 色彩环境 (platformio.ini 中的 esp32dev_rgb)
-        pio_args = ["run", "-e", "esp32dev_rgb", "--target", "upload"]
+    if target == "dash":
+        # fork: 必须显式指定环境, 否则 pio run 会编译全部环境且后烧的覆盖先烧的
+        env = "esp32dev_rgb" if settings.get_dash_bgr_env() == "rgb" else "esp32dev"
+        pio_args = ["run", "-e", env, "--target", "upload"]
     pio_runner.ensure_known_dependencies()
     try:
         result = pio_runner.run_pio_with_auto_dependency_fix(

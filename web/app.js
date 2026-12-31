@@ -136,6 +136,12 @@ const UI_TEXTS = {
     dash_mac_write: "Write to main board config",
     dash_mac_current: "Main board paired MAC",
     dash_mac_hint: "Lost link after swapping boards = MAC mismatch. Steps: plug sub-board USB (fill port) -> Read MAC -> Write to config -> reflash with target 'main board'.",
+    wiring_title: "Sub-board wiring (0.96\" IPS screen -> ESP32 MiniKIT / Wemos D1 Mini)",
+    wiring_main: "Standard wiring (single screen)",
+    wiring_screen: "Screen",
+    wiring_board: "Board",
+    wiring_note: "Note: CS tied to GND (always enabled); BLK backlight to 3V3; VCC to 5V (on-board LDO) or 3V3.",
+    wiring_note2: "Dual-screen (paused): second screen shares SCL/SDI/RES, CS to I/O5, DC to I/O2, and set dashScreen2Enabled = true in firmware.",
     curves_title: "Gear ratios & compensation curves (curves.h / 9_Dashboard.h)",
     curves_hint: "Only arrays compiled in the current configuration branch are editable; grey entries belong to other branches (reference only). Gear values = actual ratio x10.",
     curves_inactive: "Inactive branch, read-only",
@@ -230,6 +236,12 @@ const UI_TEXTS = {
     dash_mac_write: "写入主板配置",
     dash_mac_current: "主板当前配对地址",
     dash_mac_hint: "换副板后无法连接 = 配对地址不一致。步骤: 副板插USB(填串口号)→读取副板MAC→写入主板配置→选「主车板」重新烧录。",
+    wiring_title: "副板接线图（0.96" IPS 屏 → ESP32 MiniKIT / Wemos D1 Mini）",
+    wiring_main: "标准接线（单屏）",
+    wiring_screen: "屏",
+    wiring_board: "板",
+    wiring_note: "注意: CS 直接接 GND（片选常使能）; BLK 背光接 3V3; VCC 可接 5V（板载 LDO 转 3.3V）或 3V3。",
+    wiring_note2: "双屏拓展（暂停中）: 第二屏 SCL/SDI/RES 与第一屏并联, CS 接 I/O5, DC 接 I/O2, 并把固件中 dashScreen2Enabled 改为 true。",
     curves_title: "齿比与补偿曲线（curves.h / 9_Dashboard.h）",
     curves_hint: "只有当前配置分支下真正参与编译的数组可以编辑；灰色条目属于其他分支，仅供参考。齿比数组数值 = 实际速比 ×10。",
     curves_inactive: "非活动分支（只读）",
@@ -1582,7 +1594,31 @@ function renderDashBoardSettings(dash) {
     }
     row.appendChild(labelWrap);
 
-    if (param.kind === "boolean_value") {
+    if (param.kind === "logo_select") {
+      const sel = document.createElement("select");
+      sel.style.width = "220px";
+      const OPTS = [
+        ["0", "无开机画面"],
+        ["1", "JY → MAN (私有皮肤)"],
+        ["2", "TheDIYGuy999"],
+        ["3", "斯堪尼亚 Scania"],
+        ["4", "奔驰 Benz (私有皮肤)"],
+        ["5", "Frevic"],
+      ];
+      OPTS.forEach(([v, txt]) => {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = txt;
+        if (param.value === v) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", async () => {
+        const res = await apiPost("/api/dash-param", { name: param.name, value: sel.value });
+        if (res.error) alert(res.error);
+        else flashSaved();
+      });
+      row.appendChild(sel);
+    } else if (param.kind === "boolean_value") {
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = param.value === "true";
@@ -1749,6 +1785,33 @@ function renderDashBoardSettings(dash) {
     if (res.error) alert(res.error);
     else alert(res.hint || "OK");
   });
+
+  // ---- 副板接线图 ----
+  const wir = document.createElement("details");
+  wir.style.marginTop = "12px";
+  const wirSum = document.createElement("summary");
+  wirSum.style.fontWeight = "600";
+  wirSum.style.fontSize = "13px";
+  wirSum.textContent = UI.wiring_title;
+  wir.appendChild(wirSum);
+  const wirBody = document.createElement("div");
+  wirBody.style.fontSize = "12px";
+  wirBody.style.margin = "6px 0";
+  const rows = [
+    ["SCL", "I/O18"], ["SDI (MOSI)", "I/O23"], ["RES", "I/O21"], ["DC", "I/O19"],
+    ["CS", "GND"], ["VCC", "5V (VIN)"], ["GND", "GND"], ["BLK", "3V3"],
+  ];
+  let html = "<table style='border-collapse:collapse'>" +
+    `<tr><td colspan='2' style='padding:4px 10px;font-weight:600'>${UI.wiring_main}</td></tr>`;
+  rows.forEach(([a, b]) => {
+    html += `<tr><td style='padding:2px 10px;border:1px solid #999'>${UI.wiring_screen} ${a}</td>` +
+            `<td style='padding:2px 10px;border:1px solid #999'>${UI.wiring_board} ${b}</td></tr>`;
+  });
+  html += `</table><p style='margin-top:8px;color:var(--text-muted)'>${UI.wiring_note}</p>`;
+  html += `<p style='color:var(--text-muted)'>${UI.wiring_note2}</p>`;
+  wirBody.innerHTML = html;
+  wir.appendChild(wirBody);
+  wrap.appendChild(wir);
 }
 
 function renderCategories(data) {
