@@ -115,6 +115,11 @@ const UI_TEXTS = {
     source_save: "Save source",
     source_local: "Local snapshot",
     source_saved: "Source saved. Now run the update check.",
+    import_title: "Import snapshot from local file (offline, bypasses GitHub)",
+    import_hint: "Accepts an upstream/fork ZIP or extracted folder (must contain src/src.ino and platformio.ini). Snapshot and working copy are rebuilt; previously saved settings need re-checking.",
+    import_placeholder: "Path, e.g. D:\\downloads\\Rc_Engine_Sound_ESP32-master.zip",
+    import_btn: "Import",
+    import_ok: "Snapshot imported! Reload the page to load the new source.",
     cal_title: "Channel calibration (reversed / auto-zero, follows the selected remote profile)",
     cal_hint: "\"Reversed\" flips the channel direction; \"Auto zero\" records the neutral position at startup (only for spring-centered sticks - never for switches or pots). Edits are written into the arrays of the active remote profile.",
     cal_col_channel: "Channel",
@@ -215,6 +220,11 @@ const UI_TEXTS = {
     source_save: "保存仓库设置",
     source_local: "本地快照",
     source_saved: "仓库设置已保存，请接着检查更新。",
+    import_title: "从本地导入快照（离线更新，绕过 GitHub）",
+    import_hint: "支持上游/ fork 的 ZIP 下载包或已解压目录（需含 src/src.ino 与 platformio.ini）。导入后快照与工作副本都会重建，之前保存的参数需重新核对。",
+    import_placeholder: "路径, 如 D:\\downloads\\Rc_Engine_Sound_ESP32-master.zip",
+    import_btn: "导入",
+    import_ok: "快照导入成功！请刷新页面加载新源码。",
     cal_title: "通道校准表（方向 / 自动回零，随所选遥控器配置联动）",
     cal_hint: "「反向」=该通道信号方向取反；「自动回零」=开机自动记录中位（仅弹簧回中摇杆可开，自锁开关/电位器必须关闭）。修改即时写入当前遥控器配置的数组定义。",
     cal_col_channel: "通道",
@@ -286,6 +296,18 @@ const UI_TEXTS = {
 UI_TEXTS.de = UI_TEXTS.en;
 let UI = UI_TEXTS.cs;
 
+async function applyForkBadge() {
+  try {
+    const src = await apiGet("/api/source-repo");
+    const badge = document.querySelector(".app-header-credit-badge");
+    if (badge && src.owner) {
+      badge.href = `https://github.com/${src.owner}/${src.repo}`;
+      const strong = badge.querySelector("strong");
+      if (strong) strong.textContent = `${src.owner} / ${src.repo}`;
+    }
+  } catch (e) { /* 服务未就绪时忽略 */ }
+}
+
 function applyHeaderLanguage(lang) {
   const texts = HEADER_TEXTS[lang] || HEADER_TEXTS.cs;
   UI = UI_TEXTS[lang] || UI_TEXTS.cs;
@@ -337,6 +359,7 @@ async function init() {
 }
 
 async function afterLanguageReady() {
+  applyForkBadge();
   await checkForUpdate();
   await loadVehicleList();
   await setupTierFilter();
@@ -1125,6 +1148,47 @@ async function renderSourceTab() {
     await renderSourceTab();
   });
   body.appendChild(saveBtn);
+
+  // ---- 本地快照导入 ----
+  const impWrap = document.createElement("div");
+  impWrap.style.marginTop = "16px";
+  impWrap.style.paddingTop = "12px";
+  impWrap.style.borderTop = "1px dashed #999";
+  const impTitle = document.createElement("div");
+  impTitle.style.fontWeight = "600";
+  impTitle.style.fontSize = "13px";
+  impTitle.textContent = UI.import_title;
+  impWrap.appendChild(impTitle);
+  const impHint = document.createElement("p");
+  impHint.style.fontSize = "12px";
+  impHint.style.color = "var(--text-muted)";
+  impHint.textContent = UI.import_hint;
+  impWrap.appendChild(impHint);
+  const impRow = document.createElement("div");
+  impRow.style.display = "flex";
+  impRow.style.gap = "8px";
+  const impInput = document.createElement("input");
+  impInput.type = "text";
+  impInput.placeholder = UI.import_placeholder;
+  impInput.style.flex = "1";
+  impInput.style.minWidth = "260px";
+  impRow.appendChild(impInput);
+  const impBtn = document.createElement("button");
+  impBtn.className = "primary-button";
+  impBtn.textContent = UI.import_btn;
+  impBtn.addEventListener("click", async () => {
+    impBtn.disabled = true;
+    const res = await apiPost("/api/import-snapshot", { path: impInput.value.trim() });
+    impBtn.disabled = false;
+    if (res.error) alert(res.error);
+    else {
+      alert(res.note ? (UI.import_ok + "\n" + res.note) : UI.import_ok);
+      await renderSourceTab();
+    }
+  });
+  impRow.appendChild(impBtn);
+  impWrap.appendChild(impRow);
+  body.appendChild(impWrap);
 
   box.appendChild(body);
   container.appendChild(box);

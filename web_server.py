@@ -16,7 +16,10 @@ mnohem jednodušší než řešit session cookies apod.
 import json
 import re
 import shutil
+import os
+import tempfile
 import threading
+import zipfile
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -547,7 +550,7 @@ def _ensure_working_copy_prepared():
     if WORKING_PROJECT_DIR.exists() and (WORKING_PROJECT_DIR / "platformio.ini").exists():
         return
     if WORKING_PROJECT_DIR.exists():
-        shutil.rmtree(WORKING_PROJECT_DIR)
+        _rmtree_force(WORKING_PROJECT_DIR)
     shutil.copytree(VENDOR_SNAPSHOT_DIR, WORKING_PROJECT_DIR)
     paths = _working_paths()
     if paths["platformio_ini"].exists():
@@ -686,6 +689,20 @@ def _find_curve_group(spec_id: str):
         if f"{a['file']}:{a['lineIndex']}:{a['name']}" == spec_id:
             return a
     return None
+
+
+def _rmtree_force(path: Path) -> None:
+    """删除目录树, 自动处理 git 对象库的只读文件 (Windows)."""
+    import stat as _stat
+
+    def _onerr(func, pth, exc):
+        try:
+            os.chmod(pth, _stat.S_IWRITE | _stat.S_IREAD)
+            func(pth)
+        except Exception:
+            raise exc
+
+    shutil.rmtree(path, onerror=_onerr)
 
 
 _ESC_PWM_RE = re.compile(r"escPulseWidth:\s+(\d+)")
@@ -936,6 +953,78 @@ def _write_dash_mac_to_main(mac: str) -> bool:
     return True
 
 
+# ---------------------------------------------------------------------------
+# fork: 本地快照导入 (ZIP 或已解压目录), 绕开 GitHub 连通性问题
+# ---------------------------------------------------------------------------
+_IMPORT_REQUIRED = ["src/src.ino", "src/1_Vehicle.h", "platformio.ini"]
+
+
+def _validate_repo_root(root: Path) -> bool:
+    return all((root / rel).exists() for rel in _IMPORT_REQUIRED)
+
+
+def _find_repo_root(base_dir: Path) -> Optional[Path]:
+    """支持 直接仓库目录 / 双层同名目录 (GitHub ZIP 解包形态)."""
+    if _validate_repo_root(base_dir):
+        return base_dir
+    for d in sorted(base_dir.iterdir()):
+        if d.is_dir() and _validate_repo_root(d):
+            return d
+    return None
+
+
+def import_local_snapshot(path_str: str) -> dict:
+    src = Path(path_str.strip().strip('"'))
+    if not src.exists():
+        return {"error": f"路径不存在: {src}"}
+    ensure_directories()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        if src.is_file() and src.suffix.lower() == ".zip":
+            zip_path = tmp_dir / "repo.zip"
+            shutil.copy2(src, zip_path)
+            extract_dir = tmp_dir / "extracted"
+            extract_dir.mkdir()
+            try:
+                with zipfile.ZipFile(zip_path) as zf:
+                    zf.extractall(extract_dir)
+            except (zipfile.BadZipFile, OSError) as e:
+                return {"error": f"ZIP 解析失败: {e}"}
+            search_root = extract_dir
+        elif src.is_dir():
+            search_root = src
+        else:
+            return {"error": "请提供 .zip 文件或已解压的仓库目录"}
+        repo_root = _find_repo_root(search_root)
+        if repo_root is None:
+            return {"error": "目录中未找到有效固件仓库结构 (需含 src/src.ino, src/1_Vehicle.h, platformio.ini)"}
+        version_data = {
+            "sha": "local-import",
+            "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "source": str(src),
+        }
+        # 替换快照: 目录导入一律 copytree (绝不移动/污染用户原目录), ZIP 用 move
+        if VENDOR_SNAPSHOT_DIR.exists():
+            _rmtree_force(VENDOR_SNAPSHOT_DIR)
+        if src.is_dir():
+            shutil.copytree(repo_root, VENDOR_SNAPSHOT_DIR)
+        else:
+            (repo_root / "version.json").write_text(
+                json.dumps(version_data, indent=2), encoding="utf-8")
+            shutil.move(str(repo_root), str(VENDOR_SNAPSHOT_DIR))
+        if src.is_dir():
+            (VENDOR_SNAPSHOT_DIR / "version.json").write_text(
+                json.dumps(version_data, indent=2), encoding="utf-8")
+    # 快照变了 -> 强制重建 working_project
+    wp = WORKING_PROJECT_DIR
+    if wp.exists():
+        _rmtree_force(wp)
+    note = "快照已更新, 工作副本将按新源码重建 (你已保存的参数需要重新检查)"
+    if not (VENDOR_SNAPSHOT_DIR / "dashboard_board").exists():
+        note += " | 警告: 该源码不含 dashboard_board 副板工程 (上游 master 无无线仪表盘功能), 副板烧录将不可用"
+    return {"ok": True, "imported": str(src), "note": note}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # ztlumeni defaultniho logovani do konzole
@@ -1072,6 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/skin/apply": self._api_apply_skin,
             "/api/mac-read/start": self._api_mac_read_start,
             "/api/mac-write": self._api_mac_write,
+            "/api/import-snapshot": self._api_import_snapshot,
             "/api/esc-capture/start": self._api_esc_capture_start,
             "/api/esc-capture/stop": self._api_esc_capture_stop,
             "/api/shutdown": self._api_shutdown,
@@ -1347,6 +1437,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json({"error": "9_Dashboard.h 未找到配对地址定义 (源码仓库需为 fork 分支)"}, 404)
         self._send_json({"ok": True, "mac": mac,
                          "hint": "已写入工作副本, 请选「主车板」重新烧录后生效"})
+
+    def _api_import_snapshot(self, body):
+        path_str = (body.get("path") or "").strip()
+        if not path_str:
+            return self._send_json({"error": "缺少路径"}, 400)
+        try:
+            res = import_local_snapshot(path_str)
+        except Exception as e:
+            return self._send_json({"error": f"导入失败: {e}"}, 500)
+        if res.get("ok"):
+            self._send_json(res)
+        else:
+            self._send_json(res, 400)
 
     def _api_set_curve_param(self, body):
         spec_id = body.get("id")
