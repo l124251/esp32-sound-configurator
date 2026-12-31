@@ -1728,9 +1728,18 @@ def run_server():
     url = f"http://127.0.0.1:{PORT}/"
 
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        class _Server(ThreadingHTTPServer):
+            # fork 关键修复: Windows 下 allow_reuse_address=True 会让多个进程
+            # 同时绑定 8743, 浏览器请求被随机分给旧僵尸服务 (旧代码/旧心跳),
+            # 造成"重启了但问题依旧". 关闭后重复启动会明确报"已在运行".
+            allow_reuse_address = False
+
+        server = _Server(("127.0.0.1", PORT), Handler)
     except OSError as e:
-        already_running = e.errno == 48 or "in use" in str(e).lower()
+        # fork 修复: 原判定只认 macOS 的 errno 48; Windows 是 10048 且中文
+        # 系统报错文本不含 "in use" -> 重复启动时判定失败, 留下一个立刻死掉
+        # 的僵尸进程 (还会把浏览器标签开到无服务的地址上, 表现为永远加载)
+        already_running = e.errno in (48, 10048) or "10048" in str(e) or "in use" in str(e).lower()
         if already_running:
             # Program uz jednou bezi na pozadi (napr. z minuleho spusteni,
             # kdyz se jen zavrelo okno prohlizece) - misto padu proste
