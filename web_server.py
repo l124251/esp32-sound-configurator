@@ -169,6 +169,7 @@ _DASH_BOARD_PARAMS = [
     ("dashRotation", "number", "屏幕旋转方向", "Display rotation"),
     ("dashBootLogo", "logo", "开机画面", "Boot screen"),
     ("dashIpsPanel", "bool", "IPS 屏 (关闭色彩反相, 黑底)", "IPS panel (no color inversion)"),
+    ("dashSwapIndicators", "bool", "左右转向图标互换", "Swap L/R indicator icons"),
     ("linkTimeoutMs", "number", "失联判定超时 (毫秒)", "Link timeout (ms)"),
 ]
 
@@ -233,7 +234,7 @@ def _set_dash_board_param(name: str, new_value: str) -> bool:
     elif name in ("linkTimeoutMs",):
         if not new_value.isdigit() or not (300 <= int(new_value) <= 60000):
             return False
-    elif name == "dashIpsPanel":
+    elif name in ("dashIpsPanel", "dashSwapIndicators"):
         if new_value not in ("true", "false"):
             return False
     elif name == "dashBootLogo":
