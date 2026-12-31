@@ -1359,14 +1359,24 @@ async function checkForUpdate() {
     await apiPost("/api/download-update");
     banner.classList.add("hidden");
   } else if (result.status === "update_available") {
+    // fork 修复: 原实现把"下载更新"按钮塞进 init 主链 await, 网络慢时
+    // 整个界面卡死在"正在加载车辆..."数分钟. 现在界面照常先加载,
+    // 更新横幅按钮点击后在后台下载, 完成后自动刷新车辆列表.
     banner.innerHTML = UI.banner_update_available;
     const btn = document.createElement("button");
     btn.textContent = UI.btn_update;
     btn.addEventListener("click", async () => {
+      btn.disabled = true;
       banner.textContent = UI.banner_downloading_update;
-      await apiPost("/api/download-update");
-      banner.classList.add("hidden");
-      await loadVehicleList();
+      banner.classList.remove("hidden");
+      try {
+        await apiPost("/api/download-update");
+        banner.classList.add("hidden");
+        await loadVehicleList();
+      } catch (e) {
+        banner.textContent = "更新下载失败 (网络问题?), 现有本地版本仍可正常使用。";
+        btn.disabled = false;
+      }
     });
     banner.appendChild(btn);
   }
