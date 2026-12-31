@@ -36,7 +36,7 @@ import updater
 import vehicle_parser as vp
 import curves_parser as cvp
 from i18n import Translator, get_texts
-from paths import VENDOR_SNAPSHOT_DIR, WORKING_PROJECT_DIR, ensure_directories
+from paths import APP_DIR, VENDOR_SNAPSHOT_DIR, WORKING_PROJECT_DIR, ensure_directories
 from param_translations import translate_category, translate_param_explanation
 from param_labels import get_param_label, get_option_label
 
@@ -137,6 +137,15 @@ _current_vehicle_file: "vp.VehicleFile | None" = None
 # se sám tiše ukončí.
 _last_activity_time = time.time()
 _HEARTBEAT_TIMEOUT_SECONDS = 180  # fork 修复: 原 45s 会被 Edge 后台标签页节流 (定时器降频到 >=60s 一次) 误杀; 放宽到 3 分钟
+
+# fork 诊断: 访问日志 + 前端 JS 错误上报, 写入数据目录 diag.log
+_diag_path = APP_DIR / "diag.log"
+def _access_log(line: str):
+    try:
+        with open(_diag_path, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} {line}\n")
+    except Exception:
+        pass
 _current_vehicle_entry: "vp.VehicleEntry | None" = None
 _current_tab_key = None  # fork: 当前卡片, 供 /api/params 决定是否附带通道校准表
 _jobs: dict[str, dict] = {}  # job_id -> {"lines": [...], "status": "running"/"done"/"error", "process": Popen|None}
@@ -1055,6 +1064,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         global _last_activity_time
         _last_activity_time = time.time()
+        _access_log(f"GET {self.path} UA={self.headers.get('User-Agent','?')[:60]}")
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
@@ -1083,6 +1093,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/debug/export":
             return self._api_debug_export()
         if path == "/api/heartbeat":
+            return self._send_json({"ok": True})
+        if path == "/api/diag":
+            # fork 诊断: 前端 JS 错误上报
+            try:
+                q = parse_qs(parsed.query)
+                msg = (q.get("msg", ["?"])[0])[:500]
+            except Exception:
+                msg = "?"
+            _access_log(f"JSERR {msg}")
             return self._send_json({"ok": True})
         if path == "/api/web-interface-choice":
             return self._api_get_web_interface_choice()
@@ -1132,6 +1151,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global _last_activity_time
         _last_activity_time = time.time()
+        _access_log(f"POST {urlparse(self.path).path}")
         path = urlparse(self.path).path
         try:
             body = self._read_json_body()

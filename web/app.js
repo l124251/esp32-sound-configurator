@@ -1,3 +1,11 @@
+// fork 诊断: 捕获所有前端未处理异常, 上报到后端 diag.log
+window.addEventListener("error", (e) => {
+  fetch("/api/diag?msg=" + encodeURIComponent((e.message || "?") + " @ " + (e.filename || "?") + ":" + (e.lineno || "?"))).catch(() => {});
+});
+window.addEventListener("unhandledrejection", (e) => {
+  fetch("/api/diag?msg=" + encodeURIComponent("promise: " + (e.reason && e.reason.message ? e.reason.message : String(e.reason)))).catch(() => {});
+});
+
 const TIER_COLORS = {
   red: ["var(--tier-red-bg)", "var(--tier-red-text)"],
   yellow: ["var(--tier-yellow-bg)", "var(--tier-yellow-text)"],
@@ -246,7 +254,7 @@ const UI_TEXTS = {
     dash_mac_write: "写入主板配置",
     dash_mac_current: "主板当前配对地址",
     dash_mac_hint: "换副板后无法连接 = 配对地址不一致。步骤: 副板插USB(填串口号)→读取副板MAC→写入主板配置→选「主车板」重新烧录。",
-    wiring_title: "副板接线图（0.96" IPS 屏 → ESP32 MiniKIT / Wemos D1 Mini）",
+    wiring_title: "副板接线图（0.96″ IPS 屏 → ESP32 MiniKIT / Wemos D1 Mini）",
     wiring_main: "标准接线（单屏）",
     wiring_screen: "屏",
     wiring_board: "板",
