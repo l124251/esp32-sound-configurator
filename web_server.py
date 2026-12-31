@@ -136,7 +136,7 @@ _current_vehicle_file: "vp.VehicleFile | None" = None
 # /api/heartbeat), a pokud dlouho nepřijde žádný požadavek vůbec, program
 # se sám tiše ukončí.
 _last_activity_time = time.time()
-_HEARTBEAT_TIMEOUT_SECONDS = 45
+_HEARTBEAT_TIMEOUT_SECONDS = 180  # fork 修复: 原 45s 会被 Edge 后台标签页节流 (定时器降频到 >=60s 一次) 误杀; 放宽到 3 分钟
 _current_vehicle_entry: "vp.VehicleEntry | None" = None
 _current_tab_key = None  # fork: 当前卡片, 供 /api/params 决定是否附带通道校准表
 _jobs: dict[str, dict] = {}  # job_id -> {"lines": [...], "status": "running"/"done"/"error", "process": Popen|None}

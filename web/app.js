@@ -331,7 +331,24 @@ async function apiPost(path, body) {
 }
 
 async function init() {
-  const boot = await apiGet("/api/bootstrap");
+  // fork 修复: 心跳必须最先启动 —— 原代码在全部初始化(含首次下载项目,
+  // 可能耗时 >45s)完成后才发心跳, 后台程序会在下载期间判定"无活动"自杀,
+  // 页面从此永远卡在"正在加载车辆..."
+  startHeartbeat();
+  let boot;
+  try {
+    boot = await apiGet("/api/bootstrap");
+  } catch (e) {
+    // fork 修复: 后端进程已退出 (如后台标签页节流误杀) 时给出明确提示, 而不是永远卡在"正在加载车辆..."
+    const sel = document.getElementById("vehicle-select");
+    if (sel) sel.innerHTML = "<option>后台程序已退出</option>";
+    const banner = document.getElementById("update-banner");
+    if (banner) {
+      banner.textContent = "后台程序已退出 (可能因页面长时间在后台被自动关闭)。请关闭本页, 重新双击启动器后再刷新。";
+      banner.classList.remove("hidden");
+    }
+    return;
+  }
 
   document.querySelectorAll("#language-overlay button[data-lang]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -369,7 +386,6 @@ async function afterLanguageReady() {
   setupMonitorOverlay();
   setupDebugMode();
   setupQuitButton();
-  startHeartbeat();
 }
 
 function startHeartbeat() {
@@ -379,6 +395,10 @@ function startHeartbeat() {
   setInterval(() => {
     fetch("/api/heartbeat").catch(() => {});
   }, 10000);
+  // fork 修复: 标签页从后台切回前台时立即补一次心跳 (后台节流期间定时器被降频)
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) fetch("/api/heartbeat").catch(() => {});
+  });
 }
 
 function setupQuitButton() {
