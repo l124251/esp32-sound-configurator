@@ -227,6 +227,24 @@ def _parse_dash_board(lang: str):
                     paired_mac = ":".join(f"{b:02X}" for b in bytes_)
             except ValueError:
                 pass
+    # fork: 表盘样式 = dashboard_board/src/dashboard.h 的 FREVIC_DASHBOARD 编译开关
+    style = "standard"
+    dash_cpp_h = paths["dash_board_dir"] / "src" / "dashboard.h"
+    if dash_cpp_h.exists():
+        for line in dash_cpp_h.read_text(encoding='utf-8', errors='ignore').splitlines():
+            s = line.strip()
+            if s.startswith('#define FREVIC_DASHBOARD'):  # 排除 #ifndef/#ifdef 干扰
+                style = "frevic"
+                break
+    entries.append({
+        "name": "dashStyle",
+        "kind": "style_select",
+        "label": ("表盘样式 (两种官方布局)" if lang == "zh" else "Dashboard style (2 official layouts)"),
+        "value": style,
+        "comment": ("标准=Gamadril 大表盘+中央档位 / Frevic=双圆环+数字盘, 切换后需重烧副板"
+                    if lang == "zh" else
+                    "Standard = Gamadril layout / Frevic = double-ring digital, re-flash sub-board after change"),
+    })
     return {
         "params": entries,
         "bgrEnv": settings.get_dash_bgr_env(),
@@ -237,6 +255,28 @@ def _parse_dash_board(lang: str):
 
 
 def _set_dash_board_param(name: str, new_value: str) -> bool:
+    # fork: 表盘样式切换 = 改写 dashboard.h 的 FREVIC_DASHBOARD 注释状态
+    if name == "dashStyle":
+        if new_value not in ("standard", "frevic"):
+            return False
+        paths = _working_paths()
+        hdr = paths["dash_board_dir"] / "src" / "dashboard.h"
+        if not hdr.exists():
+            return False
+        lines = hdr.read_text(encoding='utf-8').splitlines()
+        done = False
+        for i, line in enumerate(lines):
+            if 'FREVIC_DASHBOARD' in line and 'Define this' in line:
+                if new_value == "frevic":
+                    lines[i] = "#define FREVIC_DASHBOARD // Define this, if you awant to use the nice alternative dashboard from Frevic"
+                else:
+                    lines[i] = "//#define FREVIC_DASHBOARD // Define this, if you awant to use the nice alternative dashboard from Frevic"
+                done = True
+                break
+        if not done:
+            return False
+        hdr.write_text("\n".join(lines) + "\n", encoding='utf-8')
+        return True
     valid = {n for n, _k, _z, _e in _DASH_BOARD_PARAMS}
     if name not in valid:
         return False
@@ -1567,6 +1607,22 @@ class Handler(BaseHTTPRequestHandler):
         if key == "dashboard":
             # fork: 仪表盘卡片附带副板参数 (仓库支持无线仪表盘时)
             response["dashBoardSettings"] = _parse_dash_board(lang)
+            # fork: 无线模式下主板不驱动屏幕 -> SPI_DASHBOARD / FREVIC_DASHBOARD
+            # 两个勾选框对主板完全无效 (Frevic 布局实际由副板工程决定, 已在
+            # 下方"表盘样式"下拉提供), 隐藏以免重复误导.
+            dash_h = WORKING_PROJECT_DIR / "src" / "9_Dashboard.h"
+            wireless_on = False
+            if dash_h.exists():
+                for line in dash_h.read_text(encoding='utf-8', errors='ignore').splitlines():
+                    if line.strip().startswith('#define WIRELESS_DASHBOARD'):
+                        wireless_on = True
+                        break
+            if wireless_on:
+                drop = {"SPI_DASHBOARD", "FREVIC_DASHBOARD"}
+                for cat in response.get("categories", []):
+                    cat["params"] = [p for p in cat.get("params", [])
+                                     if p.get("name") not in drop]
+                response["categories"] = [c for c in response["categories"] if c.get("params")]
         if key == "lights":
             general_settings_path = _working_paths()["general_settings"]
             board_is_wemos = bool(vp.read_board_flag(general_settings_path))

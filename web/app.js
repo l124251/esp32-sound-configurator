@@ -1696,7 +1696,27 @@ function renderDashBoardSettings(dash) {
     }
     row.appendChild(labelWrap);
 
-    if (param.kind === "logo_select") {
+    if (param.kind === "style_select") {
+      const sel = document.createElement("select");
+      sel.style.width = "220px";
+      const SOPTS = [
+        ["standard", "标准表盘 (Gamadril)"],
+        ["frevic", "Frevic 表盘 (双圆环)"],
+      ];
+      SOPTS.forEach(([v, txt]) => {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = txt;
+        if (param.value === v) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", async () => {
+        const res = await apiPost("/api/dash-param", { name: param.name, value: sel.value });
+        if (res.error) alert(res.error);
+        else flashSaved();
+      });
+      row.appendChild(sel);
+    } else if (param.kind === "logo_select") {
       const sel = document.createElement("select");
       sel.style.width = "220px";
       const OPTS = [
